@@ -18,13 +18,25 @@ def timestamp(value):
     return result
 
 
-def load_rows(path):
+def load_rows(path, diagnostics=None):
     rows, ignored, seen = [], 0, set()
+    diagnostics = diagnostics if diagnostics is not None else {}
+    latest_allowed = datetime.now(timezone.utc) + timedelta(seconds=10)
     with path.open(newline="", encoding="utf-8-sig") as handle:
-        for row in csv.DictReader(handle):
+        reader = csv.DictReader(handle)
+        required = {"trip_id", "remaining_road_distance_m", "routing_minutes", "speed_kmh", "observed_at", "actual_arrival_at", "actual_remaining_minutes"}
+        missing = required - set(reader.fieldnames or [])
+        if missing:
+            raise ValueError("Dataset is missing required CSV columns: " + ", ".join(sorted(missing)))
+        for row in reader:
+            reason = "invalid_timestamp"
             try:
                 observed, arrived = timestamp(row["observed_at"]), timestamp(row["actual_arrival_at"])
+                if arrived > latest_allowed or observed > latest_allowed:
+                    reason = "future_timestamp"
+                    raise ValueError("Future observations cannot be verified arrivals.")
                 trip = row["trip_id"].strip()
+                reason = "invalid_numerical_features"
                 distance = float(row["remaining_road_distance_m"])
                 baseline, actual = float(row["routing_minutes"]), float(row["actual_remaining_minutes"])
                 speed = float(row["speed_kmh"]) if row.get("speed_kmh", "").strip() else None
@@ -33,17 +45,22 @@ def load_rows(path):
                 if not trip or not all(math.isfinite(v) for v in [distance, baseline, actual]) or not 0 < distance <= 2_000_000 or not 0 < baseline <= 720 or not 0 < actual <= 720:
                     raise ValueError("Invalid numerical features")
                 if speed is not None and (not math.isfinite(speed) or not 0 <= speed <= 200):
+                    reason = "invalid_speed"
                     raise ValueError("Invalid speed")
                 if arrived <= observed or abs((arrived-observed).total_seconds()/60-actual) > 0.001:
+                    reason = "inconsistent_arrival_label"
                     raise ValueError("Arrival label does not match timestamps")
-                key = (trip, observed, arrived, distance)
+                # Correlated requests reaching the same target at the same GPS fix count once.
+                key = (trip, observed, arrived)
                 if key in seen:
+                    reason = "duplicate_observation"
                     raise ValueError("Duplicate observation")
                 seen.add(key)
                 x = [distance / 1000, speed or 0, int(speed is None), math.sin(hour*math.pi/12), math.cos(hour*math.pi/12), local.weekday()]
                 rows.append(dict(trip=trip, observed=observed, arrived=arrived, x=x, actual=actual, baseline=baseline))
             except (ValueError, KeyError, TypeError, AttributeError):
                 ignored += 1
+                diagnostics[reason] = diagnostics.get(reason, 0) + 1
     return sorted(rows, key=lambda r: r["observed"]), ignored
 
 
@@ -69,11 +86,22 @@ def write_json(path, value):
 
 def train(csv_file, output, random_forest=False):
     output.mkdir(parents=True, exist_ok=True)
-    rows, ignored = load_rows(csv_file)
+    # A failed rerun must never leave an earlier model looking ready to deploy.
+    write_json(output / "model.json", dict(schema_version=1, eligible=False, status="untrained", reason="Training has not completed evaluation."))
+    for name in ("model.joblib", "random-forest.joblib", "holdout-predictions.csv", "metrics.json"):
+        (output / name).unlink(missing_ok=True)
+    ignored_reasons = {}
+    try:
+        rows, ignored = load_rows(csv_file, ignored_reasons)
+    except ValueError as error:
+        metrics = dict(status="invalid_dataset", reason=str(error), checked_at=datetime.now(timezone.utc).isoformat())
+        write_json(output / "metrics.json", metrics)
+        write_json(output / "model.json", dict(schema_version=1, eligible=False, status="untrained", reason=metrics["reason"]))
+        return metrics
     train_rows, test_rows = chronological_split(rows)
-    counts = dict(valid_rows=len(rows), ignored_rows=ignored, training_rows=len(train_rows), holdout_rows=len(test_rows), training_trips=len({r["trip"] for r in train_rows}), holdout_trips=len({r["trip"] for r in test_rows}))
+    counts = dict(valid_rows=len(rows), source_trips=len({r["trip"] for r in rows}), ignored_rows=ignored, ignored_reasons=ignored_reasons, training_rows=len(train_rows), holdout_rows=len(test_rows), training_trips=len({r["trip"] for r in train_rows}), holdout_trips=len({r["trip"] for r in test_rows}))
     data_kind = "test_fixture" if any(r["trip"].upper().startswith(("SYNTHETIC", "TEST", "DEMO")) for r in rows) else "verified_observations"
-    metadata = dict(dataset_sha256=hashlib.sha256(csv_file.read_bytes()).hexdigest(), data_kind=data_kind, features=FEATURES, timezone="Asia/Manila", **counts)
+    metadata = dict(dataset_sha256=hashlib.sha256(csv_file.read_bytes()).hexdigest(), checked_at=datetime.now(timezone.utc).isoformat(), data_kind=data_kind, features=FEATURES, timezone="Asia/Manila", **counts)
     if len({r["trip"] for r in rows}) < 30 or len(rows) < 60 or counts["training_trips"] < 20 or counts["holdout_trips"] < 6:
         metrics = dict(status="insufficient_data", reason="Collect at least 60 GPS-verified observations from 30 complete distinct trips; at least 20 training and 6 future holdout trips must survive chronological purging.", **metadata)
         write_json(output / "metrics.json", metrics)
@@ -94,12 +122,14 @@ def train(csv_file, output, random_forest=False):
     raw_predictions = pipeline.predict(x_test)
     lower, upper = x_train.min(axis=0), x_train.max(axis=0)
     supported = np.all((x_test >= lower - 1e-9) & (x_test <= upper + 1e-9), axis=1) & (raw_predictions >= 0) & (raw_predictions <= 720)
+    # Match estimate(): known speeds below 2 km/h use routing because waiting time is unknown.
+    supported &= (x_test[:, 2] == 1) | (x_test[:, 1] >= 2)
     routing = np.array([r["baseline"] for r in test_rows])
     served = np.where(supported, raw_predictions, routing)
     model_mae, routing_mae = float(mean_absolute_error(actual, served)), float(mean_absolute_error(actual, routing))
     supported_trips = len({r["trip"] for r, ok in zip(test_rows, supported) if ok})
     raw_mae = float(mean_absolute_error(actual, raw_predictions))
-    metrics = dict(status="evaluated", algorithm="LinearRegression", routing_mae_minutes=routing_mae, model_mae_minutes=model_mae, raw_model_mae_minutes=raw_mae, supported_holdout_trips=supported_trips, holdout_ai_coverage=float(supported.mean()), holdout_start=min(r["observed"] for r in test_rows).isoformat(), **metadata)
+    metrics = dict(status="evaluated", algorithm="LinearRegression", routing_mae_minutes=routing_mae, model_mae_minutes=model_mae, raw_model_mae_minutes=raw_mae, supported_holdout_trips=supported_trips, holdout_ai_coverage=float(supported.mean()), training_end=max(r["arrived"] for r in train_rows).isoformat(), holdout_start=min(r["observed"] for r in test_rows).isoformat(), holdout_end=max(r["arrived"] for r in test_rows).isoformat(), **metadata)
     metrics["per_trip"] = {}
     for trip in sorted({r["trip"] for r in test_rows}):
         mask = np.array([r["trip"] == trip for r in test_rows])
@@ -140,7 +170,7 @@ def main():
     args = parser.parse_args()
     metrics = train(args.csv_file, args.output, args.random_forest)
     print(json.dumps(metrics, indent=2))
-    return 2 if metrics["status"] == "insufficient_data" else 0
+    return 2 if metrics["status"] == "insufficient_data" else 3 if metrics["status"] == "invalid_dataset" else 0
 
 
 if __name__ == "__main__":

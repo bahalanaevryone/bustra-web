@@ -7,9 +7,10 @@ import {
   roadRoute,
   routeDiagnostics,
   validPoint,
+  unavailableEstimate as unavailable,
 } from '../_shared/eta.ts'
 import type { EtaResult, Fix, Point } from '../_shared/eta.ts'
-import { modelStatus, TRAINING_REQUIREMENTS } from '../_shared/model-status.ts'
+import { approvedModel, modelStatus, TRAINING_REQUIREMENTS } from '../_shared/model-status.ts'
 import model from './model.json' with { type: 'json' }
 
 const cors = {
@@ -18,6 +19,8 @@ const cors = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 const routerUrl = Deno.env.get('ETA_ROUTING_URL')?.trim() ?? ''
+const activeModel = approvedModel(model)
+const deployedModelStatus = modelStatus(model)
 const paths = new Map<
   string,
   { expires: number; value: Promise<Awaited<ReturnType<typeof assignedRoadPath>>> }
@@ -39,15 +42,12 @@ function cached<T>(
   return value
 }
 const reply = (body: unknown, status = 200) =>
-  Response.json(body, { status, headers: { ...cors, 'Cache-Control': 'no-store' } })
-const unavailable = (e: EtaUnavailable, fix: Fix | null): EtaResult => ({
-  status: e.code,
-  message: e.message,
-  minutes: null,
-  road_distance_m: null,
-  source: 'approximate',
-  location_updated_at: fix?.updated_at ?? null,
-})
+  Response.json(
+    status >= 400 && body && typeof body === 'object'
+      ? { source: 'unavailable', minutes: null, road_distance_m: null, ...body }
+      : body,
+    { status, headers: { ...cors, 'Cache-Control': 'no-store' } },
+  )
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 Deno.serve(async (req) => {
@@ -81,7 +81,7 @@ Deno.serve(async (req) => {
     if (body.action === 'status') {
       const { data, error } = await client.rpc('eta_ai_status')
       if (error) return reply({ error: 'Active administrator access required.' }, 403)
-      return reply({ ...data, model: modelStatus(model), requirements: TRAINING_REQUIREMENTS })
+      return reply({ ...data, model: deployedModelStatus, requirements: TRAINING_REQUIREMENTS })
     }
     if (typeof body.trip_id !== 'string' || !uuid.test(body.trip_id))
       return reply({ error: 'Choose a valid trip.' }, 400)
@@ -261,7 +261,7 @@ Deno.serve(async (req) => {
         diagnostics: diagnostics(pickup),
         location: fix,
         route,
-        model: modelStatus(model),
+        model: deployedModelStatus,
       })
     }
     let last: EtaResult | undefined
@@ -274,7 +274,7 @@ Deno.serve(async (req) => {
           estimates,
           JSON.stringify([body.trip_id, routeKey, fix?.updated_at, target.pin]),
           15000,
-          () => estimate(fix!, target.pin, path, (p) => roadRoute(routerUrl, p), model),
+          () => estimate(fix!, target.pin, path, (p) => roadRoute(routerUrl, p), activeModel),
         )
       } catch (e) {
         if (!(e instanceof EtaUnavailable)) throw e

@@ -278,7 +278,7 @@ test('passenger can find the ETA panel before choosing a pickup pin', async ({ p
   const dialog = page.getByRole('dialog')
   const panel = dialog.getByRole('region', { name: 'Pickup arrival estimate' })
   await expect(panel).toBeInViewport()
-  await expect(panel).toContainText('Approximate ETA')
+  await expect(panel).toContainText('ETA unavailable')
   await expect(panel).toContainText('Choose a pickup pin')
   const panelTop = await panel.evaluate((el) => el.getBoundingClientRect().top)
   const mapTop = await dialog
@@ -303,6 +303,9 @@ test('admin AI Status explains zero real data and demo exclusions without claimi
         rejection_reasons: { bus_off_route: 2 },
         model: {
           status: 'untrained',
+          trained: false,
+          prediction_available: false,
+          trained_at: null,
           reason: 'No verified historical arrival dataset has been evaluated.',
           version: null,
           metrics: null,
@@ -336,9 +339,62 @@ test('admin AI Status explains zero real data and demo exclusions without claimi
   await expect(panel).toContainText('excluded from real training')
   await expect(panel).toContainText('No collection check received')
   await expect(panel).not.toContainText('Latest chronological evaluation')
+  await expect(panel.getByRole('definition').filter({ hasText: 'Not evaluated' })).toHaveCount(2)
+  await expect(panel).toContainText('Not trained')
+  await expect(panel).toContainText('AI prediction availability')
   await noOverflow(page)
   await panel.screenshot({ path: `.artifacts/ai-status-${info.project.name}.png` })
 })
+test('admin AI monitoring renders evaluated artifact metadata from the backend', async ({
+  page,
+}) => {
+  // UI software fixture only; these numbers are never production evaluation evidence.
+  await mockAccount(page, 'admin')
+  await page.route('**/functions/v1/predict-eta', (r) =>
+    r.fulfill({
+      json: {
+        total_observations: 120,
+        verified_arrivals: 120,
+        completed_trips: 30,
+        incomplete_observations: 0,
+        rejected_checks: 0,
+        rejection_reasons: {},
+        active_trips: [],
+        requirements: {
+          minimum_observations: 60,
+          minimum_completed_trips: 30,
+          minimum_training_trips: 20,
+          minimum_holdout_trips: 6,
+        },
+        model: {
+          status: 'active',
+          trained: true,
+          prediction_available: true,
+          version: 'software-ui-fixture-only',
+          trained_at: '2026-01-31T00:00:00Z',
+          reason: 'Software fixture only.',
+          metrics: {
+            training_trips: 24,
+            holdout_trips: 6,
+            model_mae_minutes: 1.25,
+            routing_mae_minutes: 2.5,
+          },
+        },
+      },
+    }),
+  )
+  await page.goto('/admin?tab=ai')
+  const monitor = page.getByRole('definition').filter({ hasText: 'software-ui-fixture-only' })
+  await expect(monitor).toBeVisible()
+  const panel = page.getByRole('region', { name: 'Admin AI Status' })
+  await expect(panel).toContainText('Jan 31, 2026')
+  await expect(panel).toContainText('1.25')
+  await expect(panel).toContainText('2.50')
+  await expect(panel).toContainText('Available for supported trip features')
+  await expect(panel).toContainText('Training trips: 24; test trips: 6')
+  await noOverflow(page)
+})
+
 test('employee route diagnostics show bus GPS and selected pickup together with separate offset reasons', async ({
   page,
 }, info) => {
@@ -402,7 +458,7 @@ test('passenger sees the generated road path and actual bus GPS even when a mism
     r.fulfill({
       json: {
         status: 'bus_off_route',
-        source: 'approximate',
+        source: 'unavailable',
         minutes: null,
         road_distance_m: null,
         message: 'Reported bus GPS is 167 m from the assigned road path.',
@@ -493,6 +549,7 @@ for (const source of ['approximate', 'ai'] as const) {
         json: {
           status: 'ok',
           source,
+          model_version: source === 'ai' ? 'software-ui-fixture-only' : undefined,
           minutes: 7.25,
           road_distance_m: 3500,
           location_updated_at: updated,
@@ -504,10 +561,14 @@ for (const source of ['approximate', 'ai'] as const) {
     await context.setGeolocation({ latitude: 13.225, longitude: 120.595, accuracy: 8 })
     await page.goto(`/map?trip=${tripId}&pickup=1`)
     const panel = page.getByRole('region', { name: 'Pickup arrival estimate' })
-    await expect(panel).toContainText(source === 'ai' ? 'AI-predicted ETA' : 'Approximate ETA')
+    await expect(panel).toContainText(source === 'ai' ? 'AI-Predicted Arrival' : 'Approximate ETA')
+    await expect(panel).toContainText(
+      source === 'ai' ? 'Trained Machine Learning Model' : 'Road routing',
+    )
     await expect(panel).toContainText('8 min')
     await expect(panel).toContainText('3.50 km')
-    await expect(panel).toContainText('Last location update:')
+    await expect(panel).toContainText('Last GPS update:')
+    await expect(panel).toContainText('Reported bus GPS: 13.220000, 120.590000')
     await expect(
       page.getByRole('dialog').getByRole('button', { name: 'Request Pickup', exact: true }),
     ).toBeDisabled()
@@ -518,6 +579,39 @@ for (const source of ['approximate', 'ai'] as const) {
       .screenshot({ path: `.artifacts/eta-${source}-${info.project.name}.png` })
   })
 }
+test('pickup rejects an AI response without model provenance', async ({ page, context }) => {
+  const records = await mockAccount(page, 'user')
+  const updated = new Date().toISOString()
+  records.locations.push({
+    trip_id: tripId,
+    latitude: 13.22,
+    longitude: 120.59,
+    accuracy_m: 10,
+    updated_at: updated,
+  })
+  await page.route('https://photon.komoot.io/**', (r) => r.fulfill({ json: { features: [] } }))
+  await page.route('**/functions/v1/predict-eta', (r) =>
+    r.fulfill({
+      json: {
+        status: 'ok',
+        source: 'ai',
+        minutes: 7,
+        road_distance_m: 3000,
+        location_updated_at: updated,
+        message: 'Invalid software fixture: no model version.',
+      },
+    }),
+  )
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude: 13.225, longitude: 120.595, accuracy: 8 })
+  await page.goto(`/map?trip=${tripId}&pickup=1`)
+  const panel = page.getByRole('region', { name: 'Pickup arrival estimate' })
+  await expect(panel).toContainText('Check your connection')
+  await expect(panel).toContainText('ETA unavailable')
+  await expect(panel).not.toContainText('AI-Predicted Arrival')
+  await expect(panel).not.toContainText('7 min')
+})
+
 test('pickup handles ETA network errors and stops showing estimates when offline', async ({
   page,
   context,

@@ -1,5 +1,7 @@
 # AI audit, route diagnostics and real-data completion
 
+See [2 December 2026 AI readiness](ai-readiness-2026-12-02.md) for the refreshed live audit, stricter activation checks and expanded model monitor. Measurements and test totals below describe the earlier November release.
+
 ## Current blockers found on 28 November 2026
 
 The live active trip had no stored road geometry and no operator review. The ETA service therefore generated a shortest driving suggestion between the assigned origin and destination. Its reported bus GPS was about **167 m** from that path, while the selected pickup was about **55 m** away. Latitude/longitude ordering was correct. The bus reported zero speed, so travel toward the pickup could not be confirmed. The existing **150 m corridor is unchanged**.

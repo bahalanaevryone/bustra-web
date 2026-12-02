@@ -54,9 +54,10 @@ export function About() {
           represent an official operator or service.
         </p>
         <p>
-          <strong>ETA and AI:</strong> The basic estimator requires actual road distance and a valid
-          speed assumption. Without these, ETA is unavailable. The optional AI arrival model is
-          planned / not trained; historical arrivals and evaluation data have not been collected.
+          <strong>ETA and AI:</strong> Arrival estimates use live GPS and road routing. AI
+          predictions appear only when a trained model has passed evaluation using verified real
+          trips. Each estimate identifies its source. Missing or invalid GPS and road data make ETA
+          unavailable. Administrators can check current training progress in AI Status.
         </p>
         <Link className="button button-primary" to="/map">
           Explore the map

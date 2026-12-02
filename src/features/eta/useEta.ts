@@ -60,7 +60,23 @@ export function useEta(tripId: string, pin: Coordinate | null) {
           signal: controller.signal,
         })
         if (disposed || controller.signal.aborted) return
-        if (error || !data || typeof data.status !== 'string') throw new Error('ETA unavailable')
+        const reliable = data?.source === 'ai' || data?.source === 'approximate'
+        if (
+          error ||
+          !data ||
+          typeof data.status !== 'string' ||
+          !['ai', 'approximate', 'unavailable'].includes(data.source) ||
+          (reliable &&
+            (data.status !== 'ok' ||
+              !Number.isFinite(data.minutes) ||
+              data.minutes! < 0 ||
+              !Number.isFinite(data.road_distance_m) ||
+              data.road_distance_m! < 0 ||
+              !data.location_updated_at)) ||
+          (data.source === 'ai' && !data.model_version) ||
+          (data.source === 'unavailable' && data.minutes !== null)
+        )
+          throw new Error('ETA unavailable')
         setState({ key, result: data })
       } catch {
         if (!disposed && !controller.signal.aborted)
@@ -94,9 +110,9 @@ export function useEta(tripId: string, pin: Coordinate | null) {
   } catch (e) {
     return { message: e instanceof EtaUnavailable ? e.message : 'Waiting for GPS.' }
   }
-  if (state.key !== key) return { message: 'Calculating Approximate ETA...' }
+  if (state.key !== key) return { message: 'Calculating arrival estimate...', loading: true }
   // A superseded GPS fix must never keep displaying an earlier prediction.
   if (state.result?.location_updated_at && state.result.location_updated_at !== fix?.updated_at)
-    return { message: 'Updating Approximate ETA...' }
+    return { message: 'Updating arrival estimate...', loading: true }
   return { result: state.result, message: state.error }
 }

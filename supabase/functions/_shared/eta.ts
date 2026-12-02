@@ -22,12 +22,15 @@ export interface EtaResult {
   minutes: number | null
   road_distance_m: number | null
   location_updated_at: string | null
-  source: 'approximate' | 'ai'
+  source: 'approximate' | 'ai' | 'unavailable'
   movement?: string
   model_version?: string
   routing_minutes?: number
   diagnostics?: RouteDiagnostics
   route_path?: Point[]
+}
+export function unavailableEstimate(error: EtaUnavailable, fix: Fix | null = null): EtaResult {
+  return {status:error.code,message:error.message,minutes:null,road_distance_m:null,source:'unavailable',location_updated_at:fix?.updated_at??null}
 }
 export interface RouteDiagnostics {
   corridor_limit_m: number
@@ -319,7 +322,7 @@ export async function estimate(
       message: 'Bus is near the pickup pin. Arrival is being verified by successive GPS reports.',
       minutes: null,
       road_distance_m: null,
-      source: 'approximate',
+      source: 'unavailable',
       location_updated_at: fix.updated_at,
       movement,
     }

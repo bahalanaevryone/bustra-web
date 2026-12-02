@@ -1,5 +1,7 @@
 # Pickup ETA and verified training observations
 
+See [2 December 2026 AI readiness](ai-readiness-2026-12-02.md) for the current hosted audit, expanded monitoring, prediction-source contract and activation procedure. Current UI titles are **AI-Predicted Arrival**, **Approximate ETA – Based on road routing**, or **ETA unavailable**, according to actual inference availability.
+
 The existing map, passenger pin selector, six core tables, and driver GPS controls remain in place. The pickup selector now displays the selected bus, **Approximate ETA**, remaining road distance, the last GPS update and the existing request action. A valid evaluated linear model changes the label to **AI-predicted ETA**. No model has been trained on real journeys in this checkout.
 
 ## Files and responsibilities

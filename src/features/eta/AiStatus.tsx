@@ -12,8 +12,11 @@ interface AiHealth {
   rejection_reasons: Record<string, number>
   model: {
     status: string
+    trained: boolean
+    prediction_available: boolean
     reason: string
     version: string | null
+    trained_at: string | null
     metrics: {
       model_mae_minutes: number
       routing_mae_minutes: number
@@ -123,6 +126,35 @@ export function AiStatus() {
               <strong>Model: {health.model.status.replaceAll('_', ' ')}</strong>
               <p>{health.model.reason}</p>
             </Notice>
+            <dl className="eta-diagnostics-grid" aria-label="AI model monitoring">
+              {Object.entries({
+                'AI Model Status': health.model.trained ? 'Trained' : 'Untrained',
+                'Trips used for training': health.model.metrics?.training_trips ?? 0,
+                'Evaluated trips': health.model.metrics?.holdout_trips ?? 0,
+                'Latest training date': health.model.trained_at
+                  ? new Intl.DateTimeFormat('en-PH', {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                      timeZone: 'Asia/Manila',
+                    }).format(new Date(health.model.trained_at))
+                  : 'Not trained',
+                'AI model version': health.model.version ?? 'Not activated',
+                'Model MAE in minutes': health.model.metrics
+                  ? health.model.metrics.model_mae_minutes.toFixed(2)
+                  : 'Not evaluated',
+                'Routing baseline MAE': health.model.metrics
+                  ? health.model.metrics.routing_mae_minutes.toFixed(2)
+                  : 'Not evaluated',
+                'AI prediction availability': health.model.prediction_available
+                  ? 'Available for supported trip features'
+                  : 'Unavailable — routing fallback when GPS and road data are valid',
+              }).map(([name, value]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
             <dl className="eta-diagnostics-grid">
               {Object.entries({
                 'Total observations': health.total_observations,

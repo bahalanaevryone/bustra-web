@@ -11,6 +11,8 @@ import {
   project,
   roadRoute,
   routeDiagnostics,
+  unavailableEstimate,
+  EtaUnavailable,
 } from '../../../supabase/functions/_shared/eta'
 import type { Fix, Point } from '../../../supabase/functions/_shared/eta'
 
@@ -167,7 +169,22 @@ describe('road estimates and inference fallback', () => {
     expect(result.status).toBe('near_pickup')
     expect(result.road_distance_m).toBeNull()
     expect(result.minutes).toBeNull()
+    expect(result.source).toBe('unavailable')
     expect(result.message).toContain('being verified')
+  })
+  it('returns an explicit unavailable source for unreliable GPS and routing outcomes', () => {
+    for (const code of [
+      'gps_missing',
+      'gps_stale',
+      'gps_inaccurate',
+      'no_route',
+      'bus_off_route',
+    ]) {
+      const result = unavailableEstimate(new EtaUnavailable(code, 'No reliable prediction'), fix)
+      expect(result.source).toBe('unavailable')
+      expect(result.minutes).toBeNull()
+      expect(result.road_distance_m).toBeNull()
+    }
   })
   it('handles OSRM no-route, network errors and invalid numeric results', async () => {
     const responses = [

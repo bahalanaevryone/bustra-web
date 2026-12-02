@@ -710,7 +710,7 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
           {admin && tableEntity === 'profiles' && <RoleAudit profiles={data.profiles} />}
         </main>
         <footer className="dashboard-footer">
-          BUSTRA · Operations workspace <span>AI arrival prediction: planned / not trained</span>
+          BUSTRA · Operations workspace <span>Arrival estimates depend on live GPS</span>
         </footer>
       </div>
       {editor && (
