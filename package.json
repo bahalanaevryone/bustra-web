@@ -9,7 +9,7 @@
     "preview": "vite preview --configLoader native --host 127.0.0.1",
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run --config vitest.config.ts --configLoader native",
-    "test:db": "node scripts/test-database.mjs",
+    "test:db": "node scripts/test-terminal-system.mjs",
     "test:e2e": "playwright test",
     "check": "npm run typecheck && npm test && npm run test:db && npm run build"
   },

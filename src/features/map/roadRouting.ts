@@ -15,7 +15,7 @@ export function requestRoadRoute(coordinates: Coordinate[]): Promise<RoadRoute> 
   const base = import.meta.env.VITE_ROUTING_URL?.trim()
   if (!base)
     return Promise.reject(
-      new Error('Road routing is not configured. Only the stop guide is available.'),
+      new Error('Road routing is not configured. Only the terminal endpoint guide is available.'),
     )
   const key = base + JSON.stringify(coordinates)
   const previous = cache.get(key)
@@ -48,7 +48,7 @@ export function requestRoadRoute(coordinates: Coordinate[]): Promise<RoadRoute> 
       }).toString()
       const response = await fetch(url, { signal: AbortSignal.timeout(12000) })
       if (!response.ok)
-        throw new Error('Road routing is unavailable. The dashed stop guide is still shown.')
+        throw new Error('Road routing is unavailable. The dashed terminal endpoint guide is still shown.')
       const data = await response.json(),
         route = data.routes?.[0]
       if (
@@ -56,7 +56,7 @@ export function requestRoadRoute(coordinates: Coordinate[]): Promise<RoadRoute> 
         !Array.isArray(route?.geometry?.coordinates) ||
         route.geometry.coordinates.length < 2
       )
-        throw new Error('No road route was found through these pickup points.')
+        throw new Error('No road route was found through these terminal route points.')
       const path: Coordinate[] = route.geometry.coordinates.map(([lng, lat]: number[]) => [
         lat,
         lng,

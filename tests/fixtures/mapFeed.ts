@@ -1,8 +1,10 @@
-import type { PublicFeed } from '../types'
+// Software map fixtures only. Never imported by the application or sent to production.
+import type { PublicFeed } from '../../src/types'
 // Illustrative fixtures, never presented as real bus positions or operator schedules.
 export function demoFeed(): PublicFeed {
   const day = new Date().toISOString().slice(0, 10)
   return {
+    terminals: [],
     buses: [
       { id: 'demo-bus-1', plate_number: 'DEMO 001', capacity: 40 },
       { id: 'demo-bus-2', plate_number: 'DEMO 002', capacity: 36 },

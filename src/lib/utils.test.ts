@@ -24,7 +24,7 @@ describe('public and account boundaries', () => {
       }).success,
     ).toBe(false)
   })
-  it('accepts only intended local pickup destinations', () => {
+  it('accepts only intended local terminal information and account destinations', () => {
     expect(safeReturn('/map?trip=abc&point=def')).toBe('/map?trip=abc&point=def')
     for (const path of [
       'https://evil.example',
@@ -32,6 +32,7 @@ describe('public and account boundaries', () => {
       '/admin',
       '/map\\evil',
       '/mapanything',
+      '/requests',
     ])
       expect(safeReturn(path)).toBeNull()
   })

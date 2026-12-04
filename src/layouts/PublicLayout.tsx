@@ -3,14 +3,12 @@ import { Link, NavLink, Outlet } from 'react-router-dom'
 import { Menu, X, MapPin, LogOut } from 'lucide-react'
 import { Brand, Notice } from '../components/ui'
 import { useAuth } from '../features/auth/AuthProvider'
-import { useData } from '../hooks/useData'
 import { errorMessage } from '../lib/utils'
 
 export function PublicLayout() {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
-  const { user, profile, logout } = useAuth()
-  const { demo, setDemo } = useData()
+  const { user, logout } = useAuth()
   return (
     <>
       <a className="skip-link" href="#main">
@@ -44,22 +42,14 @@ export function PublicLayout() {
               Home
             </NavLink>
             <NavLink to="/map">Live Map</NavLink>
-            <NavLink to="/schedules">Schedules</NavLink>
+            <NavLink to="/terminals">Terminals</NavLink>
+            <NavLink to="/schedules">Bus Schedules</NavLink>
             <NavLink to="/about">About</NavLink>
             <div className="nav-auth">
               {user ? (
                 <>
-                  <Link
-                    to={
-                      profile?.role === 'admin'
-                        ? '/admin'
-                        : profile?.role === 'employee'
-                          ? '/employee'
-                          : '/requests'
-                    }
-                    className="button button-primary"
-                  >
-                    {profile?.role === 'user' ? 'My account' : 'Dashboard'}
+                  <Link to="/account" className="button button-primary">
+                    Profile
                   </Link>
                   <button
                     className="icon-button"
@@ -85,17 +75,6 @@ export function PublicLayout() {
           </nav>
         </div>
       </header>
-      {demo && (
-        <div className="demo-banner">
-          <div className="container">
-            <span>
-              <strong>DEMO MODE</strong> Illustrative buses, stops, and schedules. No actual service
-              or live GPS.
-            </span>
-            <button onClick={() => setDemo(false)}>Exit demo</button>
-          </div>
-        </div>
-      )}
       {error && (
         <div className="container">
           <Notice tone="error">{error}</Notice>
@@ -111,7 +90,7 @@ export function PublicLayout() {
             <p>
               Less waiting. More knowing.
               <br />
-              Bus tracking and passenger pickup requests.
+              Bus tracking, terminal schedules and expected arrivals.
             </p>
           </div>
           <div className="footer-links">
@@ -129,7 +108,7 @@ export function PublicLayout() {
         </div>
         <div className="container footer-bottom">
           <span>© {new Date().getFullYear()} BUSTRA. A BSIT capstone project.</span>
-          <span>Pickup requests are subject to driver confirmation.</span>
+          <span>Arrival estimates depend on fresh GPS and valid road data.</span>
         </div>
       </footer>
     </>

@@ -12,7 +12,7 @@ export const registrationSchema = z
     path: ['confirm'],
   })
 export function safeReturn(value: string | null): string | null {
-  return value && /^\/(map|requests)(\?|$)/.test(value) && !value.includes('\\') ? value : null
+  return value && /^\/(map|schedules|terminals|account)(\?|$)/.test(value) && !value.includes('\\') ? value : null
 }
 export function isFresh(timestamp?: string, now = Date.now()) {
   if (!timestamp) return false
@@ -54,4 +54,4 @@ export function errorMessage(error: unknown) {
       ? String(error.message)
       : 'Something went wrong. Please try again.'
 }
-export const emptyFeed = { buses: [], routes: [], trips: [], locations: [] }
+export const emptyFeed = { terminals: [], buses: [], routes: [], trips: [], locations: [] }

@@ -36,7 +36,7 @@ export function Protected({ roles, children }: { roles?: Role[]; children: React
             ? '/admin'
             : profile.role === 'employee'
               ? '/employee'
-              : '/requests'
+              : '/account'
         }
         replace
       />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { demoFeed } from '../../lib/demo'
+import { demoFeed } from '../../../tests/fixtures/mapFeed'
 import {
   distanceKm,
   escapeHtml,
@@ -7,7 +7,7 @@ import {
   getRouteGuides,
   validCoordinate,
 } from './routeGeometry'
-describe('map route and request geometry', () => {
+describe('map terminal route geometry', () => {
   it('uses confirmed endpoints, and focuses the selected trip', () => {
     const feed = demoFeed()
     const guides = getRouteGuides(feed, 'demo-trip-1')

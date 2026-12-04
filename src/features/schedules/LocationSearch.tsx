@@ -11,7 +11,7 @@ export function LocationSearch({
   disabled = false,
   status,
 }: {
-  name: 'Origin' | 'Destination'
+  name: 'Origin' | 'Destination' | 'Terminal'
   value: SelectedLocation | null
   onChange: (p: SelectedLocation | null) => void
   onChooseMap: () => void
@@ -30,6 +30,7 @@ export function LocationSearch({
     wrapper = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (value) {
+      setError('')
       setQuery(value.label)
       setEditing(false)
       setResults([])

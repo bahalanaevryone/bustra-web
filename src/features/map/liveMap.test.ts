@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { demoFeed } from '../../lib/demo'
+import { demoFeed } from '../../../tests/fixtures/mapFeed'
 import { liveMapFeed } from './liveMap'
 import { getRouteGuides } from './routeGeometry'
 

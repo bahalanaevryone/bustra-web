@@ -38,6 +38,7 @@ export function RouteReview({
   const guide =
     route &&
     getRouteGuides({
+      terminals: [],
       routes: [route],
       trips: [],
       buses: [],

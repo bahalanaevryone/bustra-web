@@ -1,4 +1,6 @@
-import { Route, Routes, Link } from 'react-router-dom'
+import { Route, Routes, Link, useNavigate } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { useAuth } from './features/auth/AuthProvider'
 import { PublicLayout } from './layouts/PublicLayout'
 import { Home } from './pages/Home'
 import { MapPage } from './pages/MapPage'
@@ -8,16 +10,35 @@ import { AuthPage } from './pages/AuthPage'
 import { Account } from './pages/Account'
 import { Protected } from './features/auth/Protected'
 import { Dashboard } from './pages/Dashboard'
+import { Terminals } from './pages/Terminals'
 export function App() {
+  const { profile } = useAuth(),
+    navigate = useNavigate(),
+    previous = useRef<{ id: string; role: string } | undefined>(undefined)
+  useEffect(() => {
+    if (!profile) return
+    const last = previous.current
+    previous.current = { id: profile.id, role: profile.role }
+    if (last?.id === profile.id && last.role !== profile.role)
+      navigate(
+        profile.role === 'admin'
+          ? '/admin'
+          : profile.role === 'employee'
+            ? '/employee'
+            : '/account',
+        { replace: true },
+      )
+  }, [profile?.id, profile?.role, navigate])
   return (
     <Routes>
       <Route element={<PublicLayout />}>
         <Route index element={<Home />} />
         <Route path="map" element={<MapPage />} />
         <Route path="schedules" element={<Schedules />} />
+        <Route path="terminals" element={<Terminals />} />
         <Route path="about" element={<About />} />
         <Route
-          path="requests"
+          path="account"
           element={
             <Protected>
               <Account />

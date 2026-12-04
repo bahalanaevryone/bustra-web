@@ -35,19 +35,19 @@ export function unavailableEstimate(error: EtaUnavailable, fix: Fix | null = nul
 export interface RouteDiagnostics {
   corridor_limit_m: number
   bus_offset_m: number | null
-  pickup_offset_m: number | null
+  destination_offset_m: number | null
   remaining_path_m: number | null
   origin_offset_m: number | null
-  destination_offset_m: number | null
+  route_end_offset_m: number | null
   coordinate_order: 'latitude_longitude'
   projection_issue?: string
 }
 export function routeDiagnostics(
   fix: Fix | null,
-  pickup: Point | null,
+  destination: Point | null,
   path: Point[],
   origin?: Point,
-  destination?: Point,
+  destinationEndpoint?: Point,
 ): RouteDiagnostics {
   let projectionIssue: string | undefined
   const locate = (point: Point) => {
@@ -61,15 +61,15 @@ export function routeDiagnostics(
   }
   const bus =
     fix && validPoint([fix.latitude, fix.longitude]) ? locate([fix.latitude, fix.longitude]) : null
-  const target = pickup && validPoint(pickup) ? locate(pickup) : null
+  const target = destination && validPoint(destination) ? locate(destination) : null
   return {
     corridor_limit_m: 150,
     bus_offset_m: bus ? Math.round(bus.distance) : null,
-    pickup_offset_m: target ? Math.round(target.distance) : null,
+    destination_offset_m: target ? Math.round(target.distance) : null,
     remaining_path_m: bus && target ? Math.round(target.progress - bus.progress) : null,
     origin_offset_m: origin && validPoint(origin) ? Math.round(metres(path[0], origin)) : null,
-    destination_offset_m:
-      destination && validPoint(destination) ? Math.round(metres(path.at(-1)!, destination)) : null,
+    route_end_offset_m:
+      destinationEndpoint && validPoint(destinationEndpoint) ? Math.round(metres(path.at(-1)!, destinationEndpoint)) : null,
     coordinate_order: 'latitude_longitude',
     ...(projectionIssue ? { projection_issue: projectionIssue } : {}),
   }
@@ -162,29 +162,29 @@ export function checkFix(fix: Fix | null, now = Date.now()) {
       'Bus GPS accuracy is unavailable or worse than 100 metres.',
     )
 }
-export function approach(fix: Fix, pickup: Point, path: Point[]) {
+export function approach(fix: Fix, destination: Point, path: Point[]) {
   const bus = project([fix.latitude, fix.longitude], path),
-    target = project(pickup, path)
+    target = project(destination, path)
   if (bus.distance > 150)
     throw new EtaUnavailable(
       'bus_off_route',
-      `The reported bus GPS is ${Math.round(bus.distance)} m from the assigned road path (limit: 150 m). The driver must verify the GPS and assigned route. Moving your pickup pin will not fix the bus position.`,
+      `The reported bus GPS is ${Math.round(bus.distance)} m from the assigned road path (limit: 150 m). The driver must verify the GPS and assigned route. Moving your destination terminal will not fix the bus position.`,
     )
   if (target.distance > 150)
     throw new EtaUnavailable(
-      'pickup_off_route',
-      `Your pickup pin is ${Math.round(target.distance)} m from the assigned road path (limit: 150 m). Place it on the road actually served by this bus.`,
+      'destination_off_route',
+      `Your destination terminal is ${Math.round(target.distance)} m from the assigned road path (limit: 150 m). Place it on the road actually served by this bus.`,
     )
   if (
-    metres([fix.latitude, fix.longitude], pickup) <= 50 &&
+    metres([fix.latitude, fix.longitude], destination) <= 50 &&
     fix.accuracy_m != null &&
     fix.accuracy_m <= 25
   )
-    return { bus, target, movement: 'near_pickup' }
+    return { bus, target, movement: 'near_terminal' }
   if (target.progress < bus.progress - 60)
     throw new EtaUnavailable(
       'passed',
-      'The bus has already passed this pickup location along its assigned route.',
+      'The bus has already passed this destination location along its assigned route.',
     )
   if (fix.speed_kmh != null && fix.speed_kmh < 2) return { bus, target, movement: 'stopped' }
   if (fix.course_degrees == null || !Number.isFinite(fix.course_degrees))
@@ -308,18 +308,18 @@ export const FEATURES = [
 ] as const
 export async function estimate(
   fix: Fix,
-  pickup: Point,
+  destination: Point,
   path: Point[],
   router: (p: Point[]) => Promise<RoadResult>,
   model: unknown = null,
   now = Date.now(),
 ): Promise<EtaResult> {
   checkFix(fix, now)
-  const { bus, target, movement } = approach(fix, pickup, path)
-  if (movement === 'near_pickup')
+  const { bus, target, movement } = approach(fix, destination, path)
+  if (movement === 'near_terminal')
     return {
-      status: 'near_pickup',
-      message: 'Bus is near the pickup pin. Arrival is being verified by successive GPS reports.',
+      status: 'near_terminal',
+      message: 'Bus is near the destination terminal. Arrival is being verified by successive GPS reports.',
       minutes: null,
       road_distance_m: null,
       source: 'unavailable',
@@ -329,13 +329,13 @@ export async function estimate(
   if (target.progress <= bus.progress)
     throw new EtaUnavailable(
       'passed',
-      'The pickup point is behind the bus on its assigned road path.',
+      'The destination terminal is behind the bus on its assigned road path.',
     )
   const middle = path.slice(bus.segment + 1, target.segment + 1)
   const waypoints: Point[] = [[fix.latitude, fix.longitude]]
   for (let i = 0; i < middle.length; i += Math.max(1, Math.ceil(middle.length / 22)))
     waypoints.push(middle[i])
-  waypoints.push(pickup)
+  waypoints.push(destination)
   const road = await router(waypoints)
   // Refuse a router shortcut/diversion that departs from the assigned road corridor.
   const expected = target.progress - bus.progress

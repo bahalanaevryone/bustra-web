@@ -1,3 +1,5 @@
+> Historical documentation. The current terminal-based system is described in [System Overview](system-overview.md), [Setup](setup.md) and [Destination ETA](eta-integration.md). Retired pickup/free-text schedule instructions are not active.
+
 # Passenger-selected pickup locations
 
 Passengers choose a one-time pickup pin for an active bus. No administrator-created pickup catalog is required. This update supersedes earlier documentation that limited requests to registered stops.

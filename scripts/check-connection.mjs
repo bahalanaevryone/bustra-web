@@ -1,77 +1,98 @@
-// Read-only check. Run: node --env-file=.env.local scripts/check-connection.mjs
-const url = process.env.VITE_SUPABASE_URL
-const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY
-if (!url || !key)
-  throw new Error('Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.local first.')
-for (const [name, path, options, expectDenied] of [
-  ['Auth settings', '/auth/v1/settings', {}],
-  ['Public service feed', '/rest/v1/rpc/public_feed', { method: 'POST', body: '{}' }],
+// Read-only production configuration and API signature checks.
+const url = process.env.VITE_SUPABASE_URL,
+  key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY
+if (!url || !key) throw new Error('Configure the public Supabase URL and publishable key first.')
+const zero = '00000000-0000-4000-8000-000000000000'
+const probes = [
+  ['Auth settings', '/auth/v1/settings', undefined, false],
+  ['Public terminal feed', '/rest/v1/rpc/public_feed', {}, false],
+  ['Public terminal context', '/rest/v1/rpc/terminal_eta_context', { p_trip: zero }, false],
   [
-    'Pickup ETA API schema',
-    '/rest/v1/rpc/eta_context',
-    { method: 'POST', body: JSON.stringify({ p_trip: '00000000-0000-4000-8000-000000000000' }) },
+    'Admin terminal registry',
+    '/rest/v1/rpc/admin_save',
+    { p_entity: 'terminals', p_id: null, p_data: {} },
     true,
   ],
-  ['AI status API schema', '/rest/v1/rpc/eta_ai_status', { method: 'POST', body: '{}' }, true],
+  ['Employee scheduling', '/rest/v1/rpc/manage_trip', { p_id: null, p_data: {} }, true],
   [
-    'Route diagnostics API schema',
-    '/rest/v1/rpc/eta_diagnostic_context',
-    { method: 'POST', body: JSON.stringify({ p_trip: '00000000-0000-4000-8000-000000000000' }) },
-    true,
-  ],
-  [
-    'Collection target API schema',
-    '/rest/v1/rpc/eta_collection_targets',
-    { method: 'POST', body: JSON.stringify({ p_trip: '00000000-0000-4000-8000-000000000000' }) },
-    true,
-  ],
-  [
-    'Admin role API schema',
+    'Admin role management',
     '/rest/v1/rpc/admin_update_user',
     {
-      method: 'POST',
-      body: JSON.stringify({
-        p_user: '00000000-0000-4000-8000-000000000000',
-        p_first_name: null,
-        p_last_name: null,
-        p_role: 'admin',
-        p_confirm_admin: true,
-        p_expected_role: 'user',
-      }),
+      p_user: zero,
+      p_first_name: null,
+      p_last_name: null,
+      p_role: 'employee',
+      p_confirm_admin: false,
+      p_expected_role: 'user',
     },
     true,
   ],
+  ['Admin role history', '/rest/v1/rpc/role_change_history', { p_limit: 1 }, true],
+  ['Admin AI status', '/rest/v1/rpc/eta_ai_status', {}, true],
   [
-    'Role audit API schema',
-    '/rest/v1/rpc/role_change_history',
-    { method: 'POST', body: JSON.stringify({ p_limit: 1 }) },
+    'Assigned terminal collection',
+    '/rest/v1/rpc/terminal_collection_authorized',
+    { p_trip: zero },
     true,
+  ],
+  [
+    'Service-only observations',
+    '/rest/v1/rpc/record_terminal_observation',
+    { p_trip: zero, p_observed: null, p_distance: null, p_minutes: null, p_reason: null },
+    true,
+  ],
+]
+const results = await Promise.allSettled(
+  probes.map(async ([name, path, body, denied]) => {
+    const result = await fetch(url + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(20000),
+    })
+    const json = await result.json()
+    if (denied && ![401, 403].includes(result.status))
+      throw new Error(`${name}: expected denied access, received ${result.status}`)
+    if (denied && json.code !== '42501')
+      throw new Error(`${name}: protected RPC signature was not resolved`)
+    if (!denied && !result.ok) throw new Error(`${name}: HTTP ${result.status}`)
+    if (name === 'Public terminal feed' && !Array.isArray(json.terminals))
+      throw new Error('Terminal schema is not deployed')
+    return `${name}: OK${denied ? ' (guest denied)' : ''}`
+  }),
+)
+for (const result of results) {
+  if (result.status === 'fulfilled') console.log(result.value)
+  else {
+    console.error(result.reason.message)
+    process.exitCode = 1
+  }
+}
+const edge = url + '/functions/v1/predict-eta'
+for (const [name, body, expected] of [
+  ['Public prediction', { trip_id: zero }, 404],
+  ['Private AI status', { action: 'status' }, 401],
+  [
+    'Untrusted destination rejection',
+    { trip_id: zero, destination_latitude: 0, destination_longitude: 0 },
+    400,
   ],
 ]) {
   try {
-    const result = await fetch(url + path, {
-      ...options,
-      headers: { apikey: key, 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(15000),
-    })
-    const json = await result.json()
-    // Resolve the exact browser RPC arguments without an account session.
-    // A permission denial is expected; PGRST202 means the live API cache is
-    // missing the routine even when direct PostgreSQL tests have passed.
-    if (expectDenied && [401, 403].includes(result.status) && json.code === '42501')
-      console.log(`${name}: OK (signature resolved; guest access denied)`)
-    else if (result.ok && !expectDenied)
-      console.log(
-        `${name}: OK (${result.status})${name === 'Public service feed' ? ` — ${json.trips?.length ?? 0} public trips` : ''}`,
+    const result = await fetch(edge, {
+        method: 'POST',
+        headers: { apikey: key, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(20000),
+      }),
+      data = await result.json()
+    if (result.status !== expected || data.source !== 'unavailable')
+      throw new Error(
+        `Expected ${expected} and explicit unavailable source, received ${result.status}`,
       )
-    else {
-      console.log(
-        `${name}: ${result.status} — ${json.message || json.msg || json.error_description || JSON.stringify(json)}`,
-      )
-      process.exitCode = 1
-    }
+    console.log(`${name}: OK (${result.status})`)
   } catch (e) {
-    console.log(`${name}: ${e.message}`)
+    console.error(`${name}: ${e.message}`)
     process.exitCode = 1
   }
 }

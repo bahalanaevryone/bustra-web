@@ -1,121 +1,60 @@
 import { useState } from 'react'
 import type { Entity } from '../../types'
 import type { Operations } from '../../hooks/useOperations'
+import type { Coordinate } from '../map/routeGeometry'
 import { Modal, Notice } from '../../components/ui'
 import { rpc } from '../../lib/supabase/client'
 import { errorMessage } from '../../lib/utils'
+import { UserEditor } from './UserEditor'
+import { TerminalEditor } from '../terminals/TerminalEditor'
 import { ScheduleEditor } from '../schedules/ScheduleEditor'
 import { RouteReview } from './RouteReview'
-import type { Coordinate } from '../map/routeGeometry'
-import { UserEditor } from './UserEditor'
 export const entityNames: Record<Entity, string> = {
   profiles: 'user',
+  terminals: 'terminal',
   buses: 'bus',
   routes: 'route',
   trips: 'schedule',
 }
 export type RecordData = Record<string, string | number | boolean | null | undefined>
-export function EntityEditor(props: Parameters<typeof RecordEditor>[0]) {
-  if (props.entity === 'profiles') {
-    const profile = props.data.profiles.find((p) => p.id === props.record?.id)
-    return profile ? (
-      <UserEditor profile={profile} onClose={props.onClose} onSaved={props.onSaved} />
-    ) : (
-      <Modal title="Account unavailable" onClose={props.onClose}>
-        <Notice tone="error">Refresh User Management and select an existing account.</Notice>
-      </Modal>
-    )
-  }
-  return props.entity === 'trips' ? (
-    <ScheduleEditor
-      record={props.record}
-      data={props.data}
-      onClose={props.onClose}
-      onSaved={props.onSaved}
-    />
-  ) : (
-    <RecordEditor {...props} />
-  )
-}
-function RecordEditor({
-  entity,
-  record,
-  data,
-  onClose,
-  onSaved,
-}: {
+interface Props {
   entity: Entity
   record?: RecordData
   data: Operations
   onClose: () => void
   onSaved: () => Promise<void>
-}) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [roadPath, setRoadPath] = useState<Coordinate[] | null>(
-    data.routes.find((r) => r.id === record?.id)?.road_path || null,
-  )
-  function field(
-    name: string,
-    label: string,
-    type = 'text',
-    options?: { value: string; label: string }[],
-  ) {
-    let value = record?.[name]
-    if (value == null) value = name === 'stop_order' ? 0 : name === 'status' ? 'scheduled' : ''
-    return (
-      <label className="field" key={name}>
-        <span>{label}</span>
-        {options ? (
-          <select name={name} defaultValue={String(value)} required>
-            <option value="">Choose…</option>
-            {options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <input
-            name={name}
-            type={type}
-            defaultValue={String(value)}
-            required
-            maxLength={
-              type === 'text' ? (['origin', 'destination'].includes(name) ? 500 : 160) : undefined
-            }
-            step={
-              ['latitude', 'longitude'].includes(name)
-                ? '0.000001'
-                : type === 'number'
-                  ? '1'
-                  : undefined
-            }
-            min={
-              name === 'capacity'
-                ? 1
-                : name === 'stop_order'
-                  ? 0
-                  : name === 'latitude'
-                    ? -90
-                    : name === 'longitude'
-                      ? -180
-                      : undefined
-            }
-            max={
-              name === 'capacity'
-                ? 200
-                : name === 'latitude'
-                  ? 90
-                  : name === 'longitude'
-                    ? 180
-                    : undefined
-            }
-          />
-        )}
-      </label>
-    )
+  roleOnly?: boolean
+}
+export function EntityEditor(props: Props) {
+  if (props.entity === 'profiles') {
+    const profile = props.data.profiles.find((p) => p.id === props.record?.id)
+    return profile ? (
+      <UserEditor
+        profile={profile}
+        roleOnly={props.roleOnly}
+        onClose={props.onClose}
+        onSaved={props.onSaved}
+      />
+    ) : null
   }
+  if (props.entity === 'terminals')
+    return (
+      <TerminalEditor
+        terminal={props.data.terminals.find((t) => t.id === props.record?.id)}
+        onClose={props.onClose}
+        onSaved={props.onSaved}
+      />
+    )
+  if (props.entity === 'trips') return <ScheduleEditor {...props} />
+  return <RegistryEditor {...props} />
+}
+function RegistryEditor({ entity, record, data, onClose, onSaved }: Props) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [path, setPath] = useState<Coordinate[] | null>(
+      data.routes.find((r) => r.id === record?.id)?.road_path ?? null,
+    )
+  const route = data.routes.find((r) => r.id === record?.id)
   async function save(form: HTMLFormElement) {
     setBusy(true)
     setError('')
@@ -123,9 +62,9 @@ function RecordEditor({
       const values: Record<string, unknown> = Object.fromEntries(new FormData(form))
       if (entity === 'routes') {
         values.is_approved = values.is_approved === 'on'
-        values.road_path = roadPath
+        values.road_path = path
       }
-      await rpc('admin_save', { p_entity: entity, p_id: record?.id || null, p_data: values })
+      await rpc('admin_save', { p_entity: entity, p_id: record?.id ?? null, p_data: values })
       await onSaved()
       onClose()
     } catch (e) {
@@ -137,44 +76,77 @@ function RecordEditor({
   return (
     <Modal title={`${record ? 'Edit' : 'Add'} ${entityNames[entity]}`} onClose={onClose}>
       <form
-        onChange={(e) => {
-          const target = e.target
-          if (
-            entity === 'routes' &&
-            target instanceof HTMLInputElement &&
-            ['origin', 'destination'].includes(target.name)
-          )
-            setRoadPath(null)
-        }}
         onSubmit={(e) => {
           e.preventDefault()
           void save(e.currentTarget)
         }}
       >
-        {entity === 'buses' && (
+        {entity === 'buses' ? (
           <>
-            {field('plate_number', 'Plate number')}
-            {field('capacity', 'Passenger capacity', 'number')}
+            <label className="field">
+              <span>Bus plate number</span>
+              <input
+                name="plate_number"
+                required
+                maxLength={30}
+                defaultValue={String(record?.plate_number ?? '')}
+              />
+            </label>
+            <label className="field">
+              <span>Bus name / identifier</span>
+              <input
+                name="name"
+                required
+                maxLength={160}
+                defaultValue={String(record?.name ?? '')}
+              />
+            </label>
+            <label className="field">
+              <span>Passenger capacity</span>
+              <input
+                name="capacity"
+                required
+                type="number"
+                min={1}
+                max={200}
+                defaultValue={String(record?.capacity ?? '')}
+              />
+            </label>
+            <label className="field">
+              <span>Assigned home terminal</span>
+              <select
+                name="home_terminal_id"
+                required
+                defaultValue={String(record?.home_terminal_id ?? '')}
+              >
+                <option value="">Choose registered terminal</option>
+                {data.terminals
+                  .filter((t) => t.status === 'active' && !t.archived_at)
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Status</span>
+              <select name="status" defaultValue={String(record?.status ?? 'active')}>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </label>
           </>
-        )}
-        {entity === 'routes' && (
+        ) : (
           <>
-            {field('origin', 'Origin')}
-            {field('destination', 'Destination')}
-            <p className="form-help">
-              Review the actual road path before approving this route for bus service. Passenger
-              pins still require driver review.
-            </p>
-            <RouteReview
-              route={data.routes.find((r) => r.id === record?.id)}
-              path={roadPath}
-              onPath={setRoadPath}
-            />
+            <p>{route?.route_name}</p>
+            <p>Review the actual service roads between the registered terminals.</p>
+            <RouteReview route={route} path={path} onPath={setPath} />
           </>
         )}
         {error && <Notice tone="error">{error}</Notice>}
         <div className="modal-actions">
-          <button className="button button-outline" type="button" onClick={onClose}>
+          <button type="button" className="button button-outline" onClick={onClose}>
             Cancel
           </button>
           <button className="button button-primary" disabled={busy}>

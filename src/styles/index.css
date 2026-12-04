@@ -3356,3 +3356,16 @@ body .map-shell.map-with-details {
     font-size: 0.875rem;
   }
 }
+
+/* Terminal arrival boards and registry forms. */
+.terminal-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:20px;margin-bottom:24px;}
+.terminal-cards > .card {padding:24px;min-width:0;overflow-wrap:anywhere;}
+.terminal-board {margin-bottom:24px;min-width:0;}
+.terminal-board .table-toolbar {flex-wrap:wrap;align-items:end;}
+.terminal-board td {max-width:280px;white-space:normal;}
+.terminal-board td small {display:block;max-width:280px;}
+.terminal-json {white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;}
+.dashboard-main > .card {min-width:0;}
+.eta-admin-content .inline-actions {display:flex;flex-wrap:wrap;gap:10px;margin:16px 0;}
+.status-arrived {color:#166534;background:#dcfce7;}
+@media(max-width:600px){.terminal-board .table-toolbar>.field{width:100%;min-width:0;}.eta-admin-content{padding:16px;}.eta-admin-content .inline-actions>.button{flex:1 1 100%;}}

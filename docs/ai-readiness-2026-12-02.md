@@ -1,3 +1,5 @@
+> Historical documentation. The current terminal-based system is described in [System Overview](system-overview.md), [Setup](setup.md) and [Destination ETA](eta-integration.md). Retired pickup/free-text schedule instructions are not active.
+
 # Real AI readiness audit — 2 December 2026
 
 ## Hosted findings

@@ -1,3 +1,5 @@
+> Historical documentation. The current terminal-based system is described in [System Overview](system-overview.md), [Setup](setup.md) and [Destination ETA](eta-integration.md). Retired pickup/free-text schedule instructions are not active.
+
 # Dynamic schedule locations
 
 Passenger pickup requirements have since changed: see [Dynamic pickups](dynamic-pickups.md), which supersedes references below to mandatory designated stops.

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from train import FEATURES, chronological_split, load_rows, train
 
-FIELDS = ["trip_id", "remaining_road_distance_m", "routing_minutes", "speed_kmh", "observed_at", "actual_arrival_at", "actual_remaining_minutes"]
+FIELDS = ["bus_id", "origin_terminal_id", "destination_terminal_id", "trip_id", "remaining_road_distance_m", "routing_minutes", "speed_kmh", "observed_at", "actual_arrival_at", "actual_remaining_minutes"]
 
 
 class TrainingTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class TrainingTests(unittest.TestCase):
         with path.open("w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=FIELDS)
             writer.writeheader()
-            writer.writerows(rows)
+            writer.writerows({"bus_id":"SYNTHETIC-BUS", "origin_terminal_id":"SYNTHETIC-ORIGIN", "destination_terminal_id":"SYNTHETIC-DESTINATION", **r} for r in rows)
         return path
 
     def test_empty_data_produces_no_claims_or_trained_artifact(self):

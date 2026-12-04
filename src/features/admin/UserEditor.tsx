@@ -9,10 +9,12 @@ export function UserEditor({
   profile,
   onClose,
   onSaved,
+  roleOnly = false,
 }: {
   profile: Profile
   onClose: () => void
   onSaved: () => Promise<void>
+  roleOnly?: boolean
 }) {
   const { user, refresh } = useAuth()
   const [firstName, setFirstName] = useState(profile.first_name)
@@ -69,6 +71,7 @@ export function UserEditor({
             ? 'This account will be able to manage users, assign Admin access and manage system data.'
             : 'This account will lose Admin management access. Its dashboard will follow the new role.'}
         </p>
+
         <p className="form-help">
           The last active Admin is protected. This role change will be recorded in the audit
           history.
@@ -97,7 +100,7 @@ export function UserEditor({
     )
   return (
     <Modal
-      title="Edit user"
+      title={roleOnly ? 'Change account role' : 'Edit user'}
       onClose={() => {
         if (!busy) onClose()
       }}
@@ -108,26 +111,30 @@ export function UserEditor({
           void save()
         }}
       >
-        <label className="field">
-          <span>First name</span>
-          <input
-            required
-            maxLength={80}
-            value={firstName}
-            onChange={(e) => setFirstName(e.target.value)}
-            disabled={busy}
-          />
-        </label>
-        <label className="field">
-          <span>Last name</span>
-          <input
-            required
-            maxLength={80}
-            value={lastName}
-            onChange={(e) => setLastName(e.target.value)}
-            disabled={busy}
-          />
-        </label>
+        {!roleOnly && (
+          <>
+            <label className="field">
+              <span>First name</span>
+              <input
+                required
+                maxLength={80}
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+            <label className="field">
+              <span>Last name</span>
+              <input
+                required
+                maxLength={80}
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+          </>
+        )}
         <label className="field">
           <span>Account access</span>
           <select
@@ -141,6 +148,7 @@ export function UserEditor({
             <option value="admin">Admin</option>
           </select>
         </label>
+
         <p className="form-help">
           Admin changes require confirmation. The last active Admin cannot be demoted. Reassign
           unfinished trips before changing an Employee's role.

@@ -1,4 +1,4 @@
 project_id = "bustra-web"
 
 [functions.predict-eta]
-verify_jwt = true
+verify_jwt = false # Public arrival reads; handler verifies JWT and database role for every staff action.

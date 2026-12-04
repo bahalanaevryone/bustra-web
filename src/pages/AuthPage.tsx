@@ -95,7 +95,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
             <br />A lot more peace of mind.
           </h1>
           <p>
-            Your bus, your route, and your next pickup.
+            Your bus, your terminal, and your next arrival.
             <br />
             All in one place.
           </p>

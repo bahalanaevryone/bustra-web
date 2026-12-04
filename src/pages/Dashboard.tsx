@@ -1,91 +1,91 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
+  Menu,
+  X,
+  LogOut,
+  LayoutDashboard,
+  MapPin,
   BusFront,
   Users,
   CalendarDays,
-  Route as RouteIcon,
-  MapPin,
-  LayoutDashboard,
-  Radio,
-  LogOut,
-  Plus,
-  Minus,
-  Search,
-  Pencil,
-  Trash2,
-  Menu,
-  X,
-  RefreshCw,
-  Check,
   Navigation,
 } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
+import type { Entity, Trip } from '../types'
 import { useAuth } from '../features/auth/AuthProvider'
-import { useOperations } from '../hooks/useOperations'
 import { useData } from '../hooks/useData'
+import { useOperations } from '../hooks/useOperations'
+import type { Operations } from '../hooks/useOperations'
 import { useLocationSharing } from '../hooks/useLocationSharing'
-import { Brand, Empty, Loading, Modal, Notice, Status } from '../components/ui'
-import { BusMap } from '../features/map/BusMap'
+import { Brand, Notice, Status, Empty, Loading } from '../components/ui'
+import { rpc } from '../lib/supabase/client'
+import { date, time, errorMessage } from '../lib/utils'
 import { EntityEditor, entityNames } from '../features/admin/EntityEditor'
+import type { RecordData } from '../features/admin/EntityEditor'
 import { RoleAudit } from '../features/admin/RoleAudit'
+import { BusMap } from '../features/map/BusMap'
+import { EtaPanel } from '../features/eta/EtaPanel'
 import { AiStatus } from '../features/eta/AiStatus'
 import { RouteDiagnostics } from '../features/eta/RouteDiagnostics'
-import type { RecordData } from '../features/admin/EntityEditor'
-import type { Entity } from '../types'
-import { rpc } from '../lib/supabase/client'
-import { date, errorMessage, time } from '../lib/utils'
-
-const adminTabs: { key: string; label: string; icon: LucideIcon }[] = [
+import { ExpectedArrival } from '../features/terminals/TerminalBoard'
+const adminTabs = [
   { key: 'overview', label: 'Dashboard', icon: LayoutDashboard },
-  { key: 'profiles', label: 'Users', icon: Users },
-  { key: 'buses', label: 'Buses', icon: BusFront },
-  { key: 'trips', label: 'Schedules', icon: CalendarDays },
-  { key: 'routes', label: 'Routes', icon: RouteIcon },
-  { key: 'ai', label: 'AI Status', icon: Radio },
-  { key: 'diagnostics', label: 'Route diagnostics', icon: RouteIcon },
+  { key: 'terminals', label: 'Terminal Management', icon: MapPin },
+  { key: 'buses', label: 'Bus Management', icon: BusFront },
+  { key: 'profiles', label: 'User Management', icon: Users },
+  { key: 'roles', label: 'Role Management', icon: Users },
+  { key: 'trips', label: 'Schedule Monitoring', icon: CalendarDays },
+  { key: 'map', label: 'Live Map', icon: Navigation },
 ]
 const employeeTabs = [
-  adminTabs[0],
-  { key: 'map', label: 'Live map', icon: MapPin },
-  adminTabs[3],
-  adminTabs[2],
-  adminTabs[6],
+  { key: 'overview', label: 'Dashboard', icon: LayoutDashboard },
+  { key: 'trips', label: 'Bus Schedules', icon: CalendarDays },
+  { key: 'create', label: 'Create Schedule', icon: CalendarDays },
+  { key: 'operations', label: 'Active Trips', icon: BusFront },
+  { key: 'map', label: 'Live Map', icon: Navigation },
 ]
 export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
-  const admin = kind === 'admin'
-  const { user, profile, logout } = useAuth()
-  const { data, loading, error: loadError, refresh } = useOperations()
-  const { feed, demo, setDemo, refresh: refreshFeed } = useData()
-  const [params, setParams] = useSearchParams()
-  const tabs = admin ? adminTabs : employeeTabs
-  const tab = tabs.some((t) => t.key === params.get('tab')) ? params.get('tab')! : 'overview'
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [selected, setSelected] = useState('')
-  const [query, setQuery] = useState('')
-  const [roleFilter, setRoleFilter] = useState('')
-  const [editor, setEditor] = useState<{ entity: Entity; record?: RecordData }>()
-  const [deleting, setDeleting] = useState<{ entity: Entity; id: string }>()
-  const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [safeResponse, setSafeResponse] = useState(false)
-  const [responseNote, setResponseNote] = useState('')
-  const [focusedPickup, setFocusedPickup] = useState<import('../types').MapRequest>()
-  const selectedTrip =
-    data.trips.find((t) => t.id === selected) ||
-    data.trips.find((t) => t.driver_id === user?.id && t.status === 'active')
-  const bus = data.buses.find((b) => b.id === selectedTrip?.bus_id)
-  const canOperate =
-    !admin && selectedTrip?.driver_id === user?.id && selectedTrip?.status === 'active'
-  useEffect(() => {
-    setSafeResponse(false)
-    setFocusedPickup(undefined)
-  }, [selectedTrip?.id])
-  const gps = useLocationSharing(selectedTrip?.id, canOperate)
-  const requests = data.pickup_requests.filter(
-    (r) => r.trip_id === selectedTrip?.id && r.status === 'pending',
+  const admin = kind === 'admin',
+    { user, profile, logout } = useAuth(),
+    { data, error: loadError, loading, refresh } = useOperations(),
+    { feed, refresh: refreshFeed } = useData()
+  const [params, setParams] = useSearchParams(),
+    tabs = admin ? adminTabs : employeeTabs,
+    tab = tabs.some((t) => t.key === params.get('tab')) ? params.get('tab')! : 'overview'
+  const [mobile, setMobile] = useState(false),
+    [query, setQuery] = useState(''),
+    [filter, setFilter] = useState(''),
+    [editor, setEditor] = useState<{ entity: Entity; record?: RecordData }>(),
+    [selected, setSelected] = useState(''),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [message, setMessage] = useState(''),
+    [reason, setReason] = useState(''),
+    [parked, setParked] = useState(false)
+  const trip =
+    data.trips.find((t) => t.id === selected) ??
+    data.trips.find((t) => t.driver_id === user?.id && t.status === 'active') ??
+    data.trips.find((t) => t.driver_id === user?.id && ['scheduled', 'arrived'].includes(t.status))
+  const canOperate = !admin && trip?.driver_id === user?.id && profile?.role === 'employee'
+  const gps = useLocationSharing(
+    trip?.id,
+    canOperate && trip?.status === 'active' && !trip.terminal_review_required,
   )
+  useEffect(() => {
+    setParked(false)
+    setReason('')
+  }, [trip?.id])
+  useEffect(() => {
+    setEditor(undefined)
+    setQuery('')
+    setFilter('')
+  }, [kind, user?.id])
+  useEffect(() => {
+    if (!admin && params.get('tab') === 'create') {
+      setEditor({ entity: 'trips' })
+      setParams({ tab: 'trips' }, { replace: true })
+    }
+  }, [admin, params, setParams])
   async function reload() {
     await Promise.all([refresh(), refreshFeed()])
   }
@@ -97,77 +97,49 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
       await rpc(name, args)
       setMessage(success)
       await reload()
-      return true
     } catch (e) {
       setError(errorMessage(e))
-      return false
     } finally {
       setBusy(false)
     }
   }
   function changeTab(key: string) {
+    if (key === 'create' && !admin) {
+      setEditor({ entity: 'trips' })
+      key = 'trips'
+    }
     setParams(key === 'overview' ? {} : { tab: key })
     setQuery('')
-    setMobileOpen(false)
+    setFilter('')
+    setMobile(false)
   }
-  const tableEntity = (tab === 'overview' ? (admin ? 'profiles' : 'trips') : tab) as Entity
-  const rows =
-    tableEntity in data
-      ? (data[tableEntity] as unknown as RecordData[]).filter(
-          (r) =>
-            JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) &&
-            (tableEntity !== 'profiles' || !roleFilter || r.role === roleFilter),
-        )
-      : []
-  function labelFor(key: string, value: unknown) {
-    if (key === 'route_id') return data.routes.find((r) => r.id === value)?.route_name || '—'
-    if (key === 'bus_id') return data.buses.find((b) => b.id === value)?.plate_number || '—'
-    if (key === 'driver_id') {
-      const p = data.profiles.find((p) => p.id === value)
-      return p ? `${p.first_name} ${p.last_name}` : 'Unassigned'
-    }
-    if (key === 'departure_at') return `${date(String(value))}, ${time(String(value))} PHT`
-    if (typeof value === 'boolean') return value ? 'Yes' : 'No'
-    return String(value ?? '—')
-  }
-  const columns: Record<Entity, [string, string][]> = {
-    profiles: [
-      ['first_name', 'First name'],
-      ['last_name', 'Last name'],
-      ['role', 'Access'],
-    ],
-    buses: [
-      ['plate_number', 'Plate number'],
-      ['capacity', 'Capacity'],
-    ],
-    routes: [
-      ['route_name', 'Route'],
-      ['origin', 'Origin'],
-      ['destination', 'Destination'],
-      ['is_approved', 'Operator approved'],
-    ],
-    trips: [
-      ['departure_at', 'Departure'],
-      ['route_id', 'Route'],
-      ['bus_id', 'Bus'],
-      ['driver_id', 'Employee'],
-      ['status', 'Status'],
-    ],
-  }
-  const editable = admin || tableEntity === 'trips'
+  const entities = ['terminals', 'buses', 'profiles', 'routes', 'trips']
+  const entity = tab === 'roles' ? 'profiles' : entities.includes(tab) ? (tab as Entity) : null
+  const rows = entity
+    ? (data[entity] as unknown as RecordData[]).filter(
+        (r) =>
+          JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) &&
+          (!filter || (entity === 'profiles' ? r.role : r.status) === filter),
+      )
+    : []
+  const canEditTrip = (t: Trip) =>
+    !admin &&
+    (t.created_by === user?.id || t.driver_id === user?.id) &&
+    !['completed', 'cancelled', 'arrived'].includes(t.status) &&
+    (t.status !== 'active' || t.terminal_review_required)
   return (
     <div className="dashboard-layout">
       <a className="skip-link" href="#dashboard-main">
         Skip to content
       </a>
-      <aside className={`dashboard-sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>
+      <aside className={`dashboard-sidebar ${mobile ? 'sidebar-open' : ''}`}>
         <Brand light />
-        <span className="sidebar-label">OPERATIONS WORKSPACE</span>
+        <span className="sidebar-label">TERMINAL OPERATIONS</span>
         <nav aria-label="Dashboard navigation">
           {tabs.map((t) => (
             <button
-              key={t.key}
               className={tab === t.key ? 'active' : ''}
+              key={t.key}
               onClick={() => changeTab(t.key)}
             >
               <t.icon size={18} />
@@ -176,56 +148,40 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <Link to="/">
-            <Navigation size={17} /> Public website
-          </Link>
-          <div className="sidebar-user">
-            <span className="avatar">
-              {profile?.first_name.charAt(0)}
-              {profile?.last_name.charAt(0)}
-            </span>
-            <span>
-              <strong>
-                {profile?.first_name} {profile?.last_name}
-              </strong>
-              <small>{admin ? 'Administrator' : 'Employee'}</small>
-            </span>
-            <button
-              className="icon-button"
-              aria-label="Log out"
-              onClick={() => {
-                gps.stop()
-                void logout().catch((e) => setError(errorMessage(e)))
-              }}
-            >
-              <LogOut size={17} />
-            </button>
-          </div>
+          <Link to="/account">Profile</Link>
+          <p>
+            {profile?.first_name} {profile?.last_name}
+          </p>
+          <button
+            className="button button-outline"
+            onClick={() => {
+              gps.stop()
+              void logout().catch((e) => setError(errorMessage(e)))
+            }}
+          >
+            <LogOut size={16} />
+            Log out
+          </button>
         </div>
       </aside>
       <div className="dashboard-body">
         <header className="dashboard-header">
-          <div>
-            <button
-              className="icon-button menu-toggle"
-              aria-label="Toggle dashboard navigation"
-              aria-expanded={mobileOpen}
-              onClick={() => setMobileOpen(!mobileOpen)}
-            >
-              {mobileOpen ? <X /> : <Menu />}
-            </button>
-            <span className="breadcrumb">
-              BUSTRA <span>/</span> {tabs.find((t) => t.key === tab)?.label}
-            </span>
-          </div>
-          <span className="dashboard-header-location">
-            <MapPin size={14} /> Mamburao, PH
-          </span>
+          <button
+            className="icon-button menu-toggle"
+            aria-label="Toggle dashboard navigation"
+            aria-expanded={mobile}
+            onClick={() => setMobile(!mobile)}
+          >
+            {mobile ? <X /> : <Menu />}
+          </button>
+          <span className="breadcrumb">BUSTRA / {tabs.find((t) => t.key === tab)?.label}</span>
         </header>
         <main id="dashboard-main" className="dashboard-main">
           <div className="page-heading">
             <div>
-              <span className="eyebrow">{admin ? 'SYSTEM OVERVIEW' : 'YOUR DAILY OPERATIONS'}</span>
+              <span className="eyebrow">
+                {admin ? 'TERMINAL MONITORING' : 'YOUR DAILY OPERATIONS'}
+              </span>
               <h1>
                 {tab === 'overview'
                   ? `${admin ? 'Admin' : 'Employee'} dashboard`
@@ -233,529 +189,638 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
               </h1>
               <p>
                 {admin
-                  ? 'Manage your people, fleet, routes, and schedules.'
-                  : 'Manage schedules, share your assigned trip’s location, and respond to pickups safely.'}
+                  ? 'Manage terminals, buses and accounts. Monitor schedules and arrivals.'
+                  : 'Create terminal schedules and manage your assigned bus trips.'}
               </p>
             </div>
-            <button
-              className="button button-outline button-small"
-              onClick={() => {
-                void reload()
-              }}
-            >
-              <RefreshCw size={15} /> Refresh
+            <button className="button button-outline" disabled={busy} onClick={() => void reload()}>
+              Refresh
             </button>
           </div>
-          {demo && (
-            <Notice>
-              Public demo mode is active. Switch to real service data to see the operations map.{' '}
-              <button className="text-button" onClick={() => setDemo(false)}>
-                Use service data
-              </button>
-            </Notice>
-          )}
           {(error || loadError) && <Notice tone="error">{error || loadError}</Notice>}
           {message && <Notice tone="success">{message}</Notice>}
-          {admin && tab === 'ai' && <AiStatus />}
-          {tab === 'diagnostics' && (
-            <RouteDiagnostics
-              data={data}
-              initialTrip={selectedTrip?.id}
-              onReview={
-                admin
-                  ? (id) =>
-                      setEditor({
-                        entity: 'routes',
-                        record: data.routes.find((r) => r.id === id) as unknown as RecordData,
-                      })
-                  : undefined
-              }
-            />
-          )}
-          {(tab === 'overview' || tab === 'map') && (
+          {loading && <Loading />}
+          {tab === 'overview' && (
             <>
-              <div className="dashboard-overview">
-                <section className="card dashboard-map">
-                  <div className="card-heading">
-                    <h2>
-                      <MapPin size={18} /> Real-time map
-                    </h2>
-                    <span className="subtle-pill">
-                      {data.trips.filter((t) => t.status === 'active').length} active trips
-                    </span>
-                  </div>
-                  <BusMap
-                    waitingRequests={data.pickup_requests}
-                    focusedPickup={focusedPickup}
-                    feed={
-                      demo
-                        ? {
-                            buses: data.buses,
-                            routes: data.routes,
-                            trips: data.trips,
-                            locations: [],
-                          }
-                        : feed
-                    }
-                    selected={selectedTrip?.id}
-                    onSelect={setSelected}
-                  />
-                </section>
-                {admin ? (
-                  <div className="stats-stack">
-                    {[
-                      {
-                        icon: Users,
-                        value: data.profiles.length,
-                        label: 'Registered users',
-                        key: 'profiles',
-                      },
-                      {
-                        icon: BusFront,
-                        value: data.buses.length,
-                        label: 'Buses in the fleet',
-                        key: 'buses',
-                      },
-                      {
-                        icon: CalendarDays,
-                        value: data.trips.filter(
-                          (t) => !['completed', 'cancelled'].includes(t.status),
-                        ).length,
-                        label: 'Upcoming & active trips',
-                        key: 'trips',
-                      },
-                    ].map((s) => (
-                      <button
-                        className="card stat-card"
-                        key={s.key}
-                        onClick={() => changeTab(s.key)}
-                      >
-                        <span>
-                          <s.icon size={21} />
-                        </span>
-                        <div>
-                          <strong>{s.value}</strong>
-                          <small>{s.label}</small>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
+              <div className="terminal-cards">
+                {[
+                  ['Total Registered Terminals', data.terminals.length],
+                  ['Total Registered Buses', data.buses.length],
+                  ['Active trips', data.trips.filter((t) => t.status === 'active').length],
+                  ...(admin
+                    ? [
+                        ['Total Users', data.profiles.filter((p) => p.role === 'user').length],
+                        [
+                          'Total Employees',
+                          data.profiles.filter((p) => p.role === 'employee').length,
+                        ],
+                      ]
+                    : []),
+                  [
+                    'Verified terminal arrivals',
+                    data.trips.filter((t) => t.actual_arrival_at).length,
+                  ],
+                ].map(([name, value]) => (
+                  <section className="card" key={name}>
+                    <h2>{value}</h2>
+                    <p>{name}</p>
+                  </section>
+                ))}
+              </div>
+              <section className="card">
+                <h2>{admin ? 'Registry and terminal review' : 'Schedules and trip operations'}</h2>
+                <p>
+                  {admin
+                    ? `${data.buses.filter((b) => b.terminal_review_required).length} legacy buses and ${data.trips.filter((t) => t.terminal_review_required && !['completed', 'cancelled'].includes(t.status)).length} unfinished legacy schedules need explicit terminal review. No associations were invented.`
+                    : 'Select registered buses and terminals, create schedules and operate only your assigned trips.'}
+                </p>
+                <button
+                  className="button button-primary"
+                  onClick={() => changeTab(admin ? 'terminals' : 'trips')}
+                >
+                  {admin ? 'Manage terminals' : 'Manage schedules'}
+                </button>
+              </section>
+              <BusMap feed={feed} />
+            </>
+          )}
+          {tab === 'map' && <BusMap feed={feed} large />}
+          {tab === 'overview' && admin && (
+            <details className="card">
+              <summary>AI prediction status</summary>
+              <AiStatus />
+            </details>
+          )}
+          {tab === 'operations' && !admin && (
+            <section className="card eta-admin-panel">
+              <div className="eta-admin-content">
+                <h2>Assigned trip operations</h2>
+                <label className="field">
+                  <span>Assigned trip</span>
+                  <select value={trip?.id ?? ''} onChange={(e) => setSelected(e.target.value)}>
+                    <option value="">Choose trip</option>
+                    {data.trips
+                      .filter(
+                        (t) =>
+                          t.driver_id === user?.id &&
+                          !['completed', 'cancelled'].includes(t.status),
+                      )
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {data.buses.find((b) => b.id === t.bus_id)?.plate_number} ·{' '}
+                          {data.routes.find((r) => r.id === t.route_id)?.route_name} · {t.status}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+
+                {!trip ? (
+                  <Empty title="No assigned trip">
+                    Create a terminal schedule or have an Employee assign you.
+                  </Empty>
                 ) : (
                   <>
-                    <section className="card bus-control">
-                      <div className="card-heading">
-                        <h2>
-                          <BusFront size={18} /> Bus control
-                        </h2>
-                      </div>
-                      <div className="control-content">
-                        <label className="field">
-                          <span>Select a trip</span>
-                          <select
-                            aria-label="Select bus and trip"
-                            value={selectedTrip?.id || ''}
-                            onChange={(e) => setSelected(e.target.value)}
-                          >
-                            <option value="">Choose a bus / active trip</option>
-                            {data.trips
-                              .filter((t) => !['completed', 'cancelled'].includes(t.status))
-                              .map((t) => (
-                                <option value={t.id} key={t.id}>
-                                  {data.buses.find((b) => b.id === t.bus_id)?.plate_number} ·{' '}
-                                  {date(t.departure_at)} {time(t.departure_at)}
-                                </option>
-                              ))}
-                          </select>
-                        </label>
-                        <strong>{bus?.plate_number || 'No bus selected'}</strong>
-                        <p>
-                          {data.routes.find((r) => r.id === selectedTrip?.route_id)?.route_name ||
-                            'Select a trip to see its controls.'}
-                        </p>
-                        {selectedTrip && <Status value={selectedTrip.status} />}
-                        <button
-                          className="button button-primary full-width"
-                          disabled={!canOperate || gps.sharing}
-                          onClick={gps.start}
-                        >
-                          <Radio size={16} /> Start sharing location
-                        </button>
-                        <button
-                          className="button button-stop full-width"
-                          disabled={!gps.sharing}
-                          onClick={gps.stop}
-                        >
-                          Stop sharing
-                        </button>
-                        <p className="form-help" role="status">
-                          {gps.status}
-                          {gps.lastUpdate && ` Last sent ${time(gps.lastUpdate)}.`}
-                        </p>
-                        <p className="form-help" role="status">
-                          {gps.collectionStatus}
-                        </p>
-                        <p className="form-help">
-                          Keep this page active. GPS may pause when the browser is backgrounded or
-                          locked.
-                        </p>
-                        {!canOperate && (
-                          <p className="form-help">
-                            Only the assigned employee can operate an active trip.
-                          </p>
-                        )}
-                      </div>
-                    </section>
-                    <section className="card passenger-card">
-                      <div className="card-heading">
-                        <h2>
-                          <Users size={18} /> Passengers
-                        </h2>
-                      </div>
-                      <div className="passenger-count">
-                        {selectedTrip?.onboard_count ?? 0}
-                        <small>of {bus?.capacity ?? '—'} capacity</small>
-                      </div>
-                      <div className="counter-actions">
-                        <button
-                          className="button button-outline"
-                          aria-label="Subtract one passenger"
-                          disabled={!canOperate || busy || !selectedTrip?.onboard_count}
-                          onClick={() => {
-                            void action(
-                              'adjust_passengers',
-                              { p_trip: selectedTrip?.id, p_delta: -1 },
-                              'Passenger count updated.',
-                            )
-                          }}
-                        >
-                          <Minus />
-                        </button>
-                        <button
-                          className="button button-primary"
-                          aria-label="Add one passenger"
-                          disabled={
-                            !canOperate ||
-                            busy ||
-                            (selectedTrip?.onboard_count ?? 0) >= (bus?.capacity ?? 0)
-                          }
-                          onClick={() => {
-                            void action(
-                              'adjust_passengers',
-                              { p_trip: selectedTrip?.id, p_delta: 1 },
-                              'Passenger count updated.',
-                            )
-                          }}
-                        >
-                          <Plus />
-                        </button>
-                      </div>
-                      <p className="availability">
-                        {bus ? bus.capacity - (selectedTrip?.onboard_count ?? 0) : '—'} spaces
-                        available
+                    <Status value={trip.status} />
+                    {trip.terminal_review_required && (
+                      <Notice>
+                        This legacy trip needs reviewed bus and terminal assignments. Edit its
+                        schedule after Admin registers the actual terminals.
+                      </Notice>
+                    )}
+                    <p>
+                      Driver:{' '}
+                      {data.profiles.find((p) => p.id === trip.driver_id)?.first_name ??
+                        'Unassigned'}
+                    </p>
+                    <p>
+                      Passenger count: {trip.onboard_count} /{' '}
+                      {data.buses.find((b) => b.id === trip.bus_id)?.capacity}
+                    </p>
+                    <div className="inline-actions">
+                      <button
+                        className="button button-primary"
+                        disabled={
+                          busy ||
+                          !canOperate ||
+                          trip.status !== 'scheduled' ||
+                          trip.terminal_review_required
+                        }
+                        onClick={() =>
+                          void action(
+                            'manage_trip',
+                            { p_id: trip.id, p_data: { status: 'active' } },
+                            'Trip started.',
+                          )
+                        }
+                      >
+                        Start trip
+                      </button>
+                      <button
+                        className="button button-outline"
+                        disabled={busy || !canOperate || trip.status !== 'arrived'}
+                        onClick={() =>
+                          void action(
+                            'manage_trip',
+                            { p_id: trip.id, p_data: { status: 'completed' } },
+                            'Trip completed; verified history retained.',
+                          )
+                        }
+                      >
+                        Complete trip
+                      </button>
+                      <button
+                        className="button button-outline"
+                        disabled={
+                          busy ||
+                          trip.driver_id !== user?.id ||
+                          !['scheduled', 'active'].includes(trip.status)
+                        }
+                        onClick={() =>
+                          void action(
+                            'manage_trip',
+                            { p_id: trip.id, p_data: { status: 'cancelled' } },
+                            'Trip cancelled.',
+                          )
+                        }
+                      >
+                        Cancel trip
+                      </button>
+                    </div>
+                    <div className="inline-actions">
+                      <button
+                        className="button button-outline"
+                        disabled={
+                          busy || !canOperate || trip.status !== 'active' || trip.onboard_count <= 0
+                        }
+                        onClick={() =>
+                          void action(
+                            'adjust_passengers',
+                            { p_trip: trip.id, p_delta: -1 },
+                            'Passenger count updated.',
+                          )
+                        }
+                      >
+                        − Passenger
+                      </button>
+                      <button
+                        className="button button-outline"
+                        disabled={
+                          busy ||
+                          !canOperate ||
+                          trip.status !== 'active' ||
+                          trip.onboard_count >=
+                            (data.buses.find((b) => b.id === trip.bus_id)?.capacity ?? 0)
+                        }
+                        onClick={() =>
+                          void action(
+                            'adjust_passengers',
+                            { p_trip: trip.id, p_delta: 1 },
+                            'Passenger count updated.',
+                          )
+                        }
+                      >
+                        + Passenger
+                      </button>
+                    </div>
+                    <label className="checkbox-field">
+                      <input
+                        type="checkbox"
+                        checked={parked}
+                        onChange={(e) => setParked(e.target.checked)}
+                      />
+                      I am safely parked and authorized to use the tracking controls.
+                    </label>
+                    <div className="inline-actions">
+                      <button
+                        className="button button-primary"
+                        disabled={
+                          !canOperate ||
+                          !parked ||
+                          trip.status !== 'active' ||
+                          trip.terminal_review_required ||
+                          gps.sharing
+                        }
+                        onClick={gps.start}
+                      >
+                        Start Sharing Location
+                      </button>
+                      <button
+                        className="button button-outline"
+                        disabled={!gps.sharing}
+                        onClick={gps.stop}
+                      >
+                        Stop Sharing Location
+                      </button>
+                    </div>
+                    <p role="status">{gps.status}</p>
+                    <p>{gps.collectionStatus}</p>
+                    <p className="form-help">
+                      Keep this browser active with precise location enabled. Reporting stops when
+                      the page closes. Do not operate controls while driving.
+                    </p>
+                    <EtaPanel tripId={trip.id} />
+                    <BusMap feed={feed} selected={trip.id} />
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        void action(
+                          'confirm_terminal_arrival',
+                          { p_trip: trip.id, p_reason: reason },
+                          'Terminal arrival verified and audited.',
+                        )
+                      }}
+                    >
+                      <label className="field">
+                        <span>Arrival confirmation reason</span>
+                        <input
+                          value={reason}
+                          onChange={(e) => setReason(e.target.value)}
+                          minLength={5}
+                          maxLength={500}
+                          required
+                          placeholder="Confirm the actual terminal stop"
+                        />
+                      </label>
+                      <button
+                        className="button button-primary"
+                        disabled={
+                          busy ||
+                          !canOperate ||
+                          !parked ||
+                          trip.status !== 'active' ||
+                          reason.trim().length < 5
+                        }
+                      >
+                        Confirm terminal arrival
+                      </button>
+                      <p className="form-help">
+                        Needs consecutive accurate GPS fixes within 50 m spanning 30 seconds. A
+                        passing bus or button click alone does not prove arrival.
                       </p>
-                    </section>
+                    </form>
                   </>
                 )}
               </div>
-              {!admin && (
-                <section className="card request-queue">
-                  <div className="card-heading">
-                    <h2>
-                      <MapPin size={18} /> Incoming pickup requests
-                    </h2>
-                    <span className="count-pill">{requests.length}</span>
-                  </div>
-                  {requests.length > 0 && (
-                    <div className="filter-panel">
-                      <label className="checkbox-field">
-                        <input
-                          type="checkbox"
-                          checked={safeResponse}
-                          onChange={(e) => setSafeResponse(e.target.checked)}
-                        />
-                        I am safely stopped or an authorized assigned crew member
-                      </label>
-                      <label className="field">
-                        <span>Response note (optional)</span>
-                        <input
-                          maxLength={300}
-                          value={responseNote}
-                          onChange={(e) => setResponseNote(e.target.value)}
-                          placeholder="Unsafe stop, prohibited stopping, bus full..."
-                        />
-                      </label>
-                    </div>
-                  )}
-                  {requests.length ? (
-                    requests.map((r) => (
-                      <div className="queue-row" key={r.id}>
-                        <div>
-                          <strong>{r.pickup_address || 'Selected pickup location'}</strong>
-                          <p>
-                            {Number(r.pickup_latitude).toFixed(6)},{' '}
-                            {Number(r.pickup_longitude).toFixed(6)}
-                          </p>
-                          <p className="form-help">
-                            {r.route_verification === 'unverified'
-                              ? 'Route proximity unverified. Review this location.'
-                              : `Near stored road path (${r.route_distance_m ?? 0} m). Safe stopping still needs review.`}
-                          </p>
-                          <button
-                            className="text-button"
-                            onClick={() => {
-                              setFocusedPickup(r)
-                              document
-                                .querySelector('.bus-map')
-                                ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-                            }}
-                          >
-                            Show pickup on map
-                          </button>
-                          <small>
-                            {time(r.requested_at)} · Request {r.id.slice(0, 8)}
-                          </small>
-                        </div>
-                        <div className="inline-actions">
-                          <button
-                            className="button button-outline button-small"
-                            disabled={!canOperate || busy || !safeResponse}
-                            onClick={() => {
-                              void action(
-                                'respond_pickup',
-                                {
-                                  p_request: r.id,
-                                  p_status: 'rejected',
-                                  p_safe_to_respond: safeResponse,
-                                  p_reason: responseNote,
-                                },
-                                'Request rejected.',
-                              )
-                            }}
-                          >
-                            Reject
-                          </button>
-                          <button
-                            className="button button-primary button-small"
-                            disabled={!canOperate || busy || !safeResponse}
-                            onClick={() => {
-                              void action(
-                                'respond_pickup',
-                                {
-                                  p_request: r.id,
-                                  p_status: 'accepted',
-                                  p_safe_to_respond: safeResponse,
-                                  p_reason: responseNote,
-                                },
-                                'Request accepted. Passenger count is unchanged.',
-                              )
-                            }}
-                          >
-                            <Check size={15} />
-                            Accept
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <Empty title="No pending requests">
-                      Select your assigned trip. Respond only when it is safe to do so.
-                    </Empty>
-                  )}
-                </section>
-              )}
-            </>
+            </section>
           )}
-          {tab !== 'map' && tab !== 'ai' && tab !== 'diagnostics' && (
-            <section className="card management-card">
-              <div className="card-heading">
-                <h2>
-                  {tableEntity === 'profiles'
-                    ? 'User management'
-                    : tableEntity === 'trips'
-                      ? 'Schedule management'
-                      : tabs.find((t) => t.key === tableEntity)?.label}
-                </h2>
-                {editable && tableEntity !== 'profiles' && (
-                  <button
-                    className="button button-primary button-small"
-                    onClick={() => setEditor({ entity: tableEntity })}
-                  >
-                    <Plus size={16} /> Add {entityNames[tableEntity]}
+          {entity && (
+            <section className="card">
+              <div className="table-toolbar">
+                <label className="field">
+                  <span>Search {entity}</span>
+                  <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
+                </label>
+                {['terminals', 'buses', 'trips', 'profiles'].includes(entity) && (
+                  <label className="field">
+                    <span>Filter {entity === 'profiles' ? 'role' : 'status'}</span>
+                    <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+                      <option value="">All</option>
+                      {(entity === 'profiles'
+                        ? ['user', 'employee', 'admin']
+                        : entity === 'trips'
+                          ? ['scheduled', 'active', 'arrived', 'completed', 'cancelled']
+                          : ['active', 'inactive']
+                      ).map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {((admin && ['terminals', 'buses'].includes(entity)) ||
+                  (!admin && entity === 'trips')) && (
+                  <button className="button button-primary" onClick={() => setEditor({ entity })}>
+                    Add {entityNames[entity]}
                   </button>
                 )}
-              </div>
-              <div className="table-toolbar">
-                <div className="bus-search">
-                  <Search size={16} />
-                  <input
-                    aria-label="Search management records"
-                    value={query}
-                    placeholder={`Search ${tableEntity.replace('_', ' ')}…`}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                </div>
-                {tableEntity === 'profiles' && (
-                  <select
-                    aria-label="Filter users by role"
-                    value={roleFilter}
-                    onChange={(e) => setRoleFilter(e.target.value)}
-                  >
-                    <option value="">All roles</option>
-                    <option value="user">User</option>
-                    <option value="employee">Employee</option>
-                    <option value="admin">Admin</option>
-                  </select>
+                {entity === 'trips' && admin && (
+                  <p>
+                    Read-only schedule monitoring. Employees create and update operational
+                    schedules.
+                  </p>
                 )}
               </div>
-              {loading ? (
-                <Loading />
-              ) : rows.length ? (
+              {rows.length ? (
                 <div className="table-scroll">
                   <table>
                     <thead>
                       <tr>
-                        {columns[tableEntity].map(([key, label]) => (
-                          <th key={key}>{label}</th>
-                        ))}
-                        {editable && <th>Actions</th>}
+                        {entity === 'terminals' ? (
+                          <>
+                            <th>Terminal</th>
+                            <th>Address / location</th>
+                            <th>Status</th>
+                            <th>Assigned buses</th>
+                          </>
+                        ) : entity === 'buses' ? (
+                          <>
+                            <th>Plate / name</th>
+                            <th>Capacity</th>
+                            <th>Home terminal</th>
+                            <th>Status</th>
+                          </>
+                        ) : entity === 'profiles' ? (
+                          <>
+                            <th>Name</th>
+                            <th>Role</th>
+                          </>
+                        ) : entity === 'routes' ? (
+                          <>
+                            <th>Route</th>
+                            <th>Registered terminals</th>
+                            <th>Road review</th>
+                          </>
+                        ) : (
+                          <>
+                            <th>Bus / route</th>
+                            <th>Departure</th>
+                            <th>Scheduled arrival</th>
+                            <th>Predicted arrival</th>
+                            <th>Status</th>
+                          </>
+                        )}
+                        {!(admin && entity === 'trips') && <th>Actions</th>}
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map((row) => (
-                        <tr key={String(row.id)}>
-                          {columns[tableEntity].map(([key]) => (
-                            <td key={key}>
-                              {['status', 'role'].includes(key) ? (
-                                <Status value={String(row[key])} />
-                              ) : (
-                                labelFor(key, row[key])
-                              )}
-                            </td>
-                          ))}
-                          {editable && (
-                            <td>
-                              <div className="inline-actions">
-                                {tableEntity === 'trips' &&
-                                  !['completed', 'cancelled'].includes(String(row.status)) &&
-                                  (admin || row.driver_id === user?.id) &&
-                                  (row.status === 'active'
-                                    ? ['completed', 'cancelled']
-                                    : ['active', 'cancelled']
-                                  ).map((status) => (
-                                    <button
-                                      key={status}
-                                      className="button button-outline button-small"
-                                      disabled={busy}
-                                      aria-label={`${status === 'active' ? 'Start' : status === 'completed' ? 'Complete' : 'Cancel'} trip ${row.id}`}
-                                      onClick={() =>
-                                        void action(
-                                          'manage_trip',
-                                          { p_id: row.id, p_data: { ...row, status } },
-                                          'Trip status updated.',
-                                        )
-                                      }
-                                    >
-                                      {status === 'active'
-                                        ? 'Start'
-                                        : status === 'completed'
-                                          ? 'Complete'
-                                          : 'Cancel'}
-                                    </button>
-                                  ))}
-                                <button
-                                  className="icon-button"
-                                  aria-label={`Edit ${entityNames[tableEntity]} ${String(row.plate_number || row.first_name || row.route_name || row.name || row.id)}`}
-                                  disabled={
-                                    tableEntity === 'trips' &&
-                                    ['completed', 'cancelled'].includes(String(row.status))
-                                  }
-                                  onClick={() => setEditor({ entity: tableEntity, record: row })}
-                                >
-                                  <Pencil size={16} />
-                                </button>
-                                {admin && tableEntity !== 'profiles' && (
+                      {rows.map((row) => {
+                        const id = String(row.id),
+                          t = entity === 'trips' ? data.trips.find((t) => t.id === id) : undefined
+                        return (
+                          <tr key={id}>
+                            {entity === 'terminals' ? (
+                              <>
+                                <td>
+                                  <strong>{row.name}</strong>
+                                </td>
+                                <td>
+                                  {row.address}
+                                  <small>
+                                    {row.latitude}, {row.longitude}
+                                  </small>
+                                </td>
+                                <td>{row.archived_at ? 'Archived' : row.status}</td>
+                                <td>
+                                  {data.buses.filter((b) => b.home_terminal_id === id).length}
+                                </td>
+                              </>
+                            ) : entity === 'buses' ? (
+                              <>
+                                <td>
+                                  <strong>{row.plate_number}</strong>
+                                  <small>{row.name ?? 'Name review required'}</small>
+                                </td>
+                                <td>{row.capacity}</td>
+                                <td>
+                                  {data.terminals.find((d) => d.id === row.home_terminal_id)
+                                    ?.name ?? 'Home terminal review required'}
+                                </td>
+                                <td>{row.status}</td>
+                              </>
+                            ) : entity === 'profiles' ? (
+                              <>
+                                <td>
+                                  {row.first_name} {row.last_name}
+                                </td>
+                                <td>{row.role}</td>
+                              </>
+                            ) : entity === 'routes' ? (
+                              <>
+                                <td>{row.route_name}</td>
+                                <td>
+                                  {row.origin_terminal_id
+                                    ? 'Registered'
+                                    : 'Legacy mapping required'}
+                                </td>
+                                <td>{row.is_approved ? 'Reviewed' : 'Not reviewed'}</td>
+                              </>
+                            ) : t ? (
+                              <>
+                                <td>
+                                  {data.buses.find((b) => b.id === t.bus_id)?.plate_number}
+                                  <small>
+                                    {data.routes.find((r) => r.id === t.route_id)?.route_name}
+                                  </small>
+                                  {t.terminal_review_required && (
+                                    <small>Terminal review required</small>
+                                  )}
+                                </td>
+                                <td>
+                                  {date(t.departure_at)}
+                                  <small>{time(t.departure_at)} PHT</small>
+                                </td>
+                                <td>
+                                  {t.scheduled_arrival_at
+                                    ? `${date(t.scheduled_arrival_at)}, ${time(t.scheduled_arrival_at)} PHT`
+                                    : 'Not recorded'}
+                                </td>
+                                <td>
+                                  {feed.trips.some((f) => f.id === t.id) ? (
+                                    <ExpectedArrival trip={t} />
+                                  ) : t.actual_arrival_at ? (
+                                    `${time(t.actual_arrival_at)} PHT · verified`
+                                  ) : (
+                                    'Unavailable'
+                                  )}
+                                </td>
+                                <td>
+                                  <Status value={t.status} />
+                                </td>
+                              </>
+                            ) : null}
+                            {!(admin && entity === 'trips') && (
+                              <td>
+                                {(admin || (t && canEditTrip(t))) && (
                                   <button
-                                    className="icon-button danger-text"
-                                    aria-label={`Delete ${entityNames[tableEntity]} ${String(row.plate_number || row.route_name || row.name || row.id)}`}
-                                    onClick={() =>
-                                      setDeleting({ entity: tableEntity, id: String(row.id) })
-                                    }
+                                    className="text-button"
+                                    aria-label={`Edit ${entityNames[entity]} ${row.name ?? row.plate_number ?? row.route_name ?? row.first_name ?? id}`}
+                                    onClick={() => setEditor({ entity, record: row })}
                                   >
-                                    <Trash2 size={16} />
+                                    {t?.terminal_review_required
+                                      ? 'Review legacy schedule'
+                                      : 'Edit'}
                                   </button>
                                 )}
-                              </div>
-                            </td>
-                          )}
-                        </tr>
-                      ))}
+                                {admin && entity === 'terminals' && !row.archived_at && (
+                                  <button
+                                    className="text-button"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      void action(
+                                        'archive_terminal',
+                                        { p_id: id },
+                                        'Terminal archived; history retained.',
+                                      )
+                                    }
+                                  >
+                                    Archive
+                                  </button>
+                                )}
+                                {admin && ['terminals', 'buses'].includes(entity) && (
+                                  <button
+                                    className="text-button danger-text"
+                                    disabled={busy}
+                                    onClick={() => {
+                                      if (
+                                        window.confirm(
+                                          'Delete this unused registry record? Referenced history prevents deletion.',
+                                        )
+                                      )
+                                        void action(
+                                          'admin_delete',
+                                          { p_entity: entity, p_id: id },
+                                          'Unused registry record deleted.',
+                                        )
+                                    }}
+                                  >
+                                    Delete
+                                  </button>
+                                )}
+                              </td>
+                            )}
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
                 </div>
               ) : (
-                <Empty title={query ? 'No matching records' : 'No records yet'}>
-                  {editable
-                    ? 'Add a record to get started, or clear your search.'
-                    : 'Configured records will appear here.'}
+                <Empty title="No matching records">
+                  Register actual terminals and buses before creating terminal schedules.
                 </Empty>
               )}
-              <p className="panel-footnote">
-                Showing {rows.length} records · Up to 1,000 per category.{' '}
-                {tableEntity === 'profiles'
-                  ? 'New accounts use public registration. Account deletion is handled through trusted Supabase Auth administration.'
-                  : 'Times are displayed in Philippine time. Referenced records are protected from deletion.'}
-              </p>
             </section>
           )}
-          {admin && tableEntity === 'profiles' && <RoleAudit profiles={data.profiles} />}
+          {tab === 'terminals' && admin && (
+            <details className="card">
+              <summary>Review legacy terminal assignments and road paths</summary>
+              <LegacyRouteReview data={data} onSaved={reload} />
+              <div className="eta-admin-content">
+                {data.routes
+                  .filter((r) => r.origin_terminal_id && r.destination_terminal_id)
+                  .map((r) => (
+                    <p key={r.id}>
+                      {r.route_name}{' '}
+                      <button
+                        className="text-button"
+                        onClick={() =>
+                          setEditor({ entity: 'routes', record: r as unknown as RecordData })
+                        }
+                      >
+                        Review road path
+                      </button>
+                    </p>
+                  ))}
+              </div>
+            </details>
+          )}
+          {tab === 'operations' && !admin && (
+            <details className="card">
+              <summary>Check bus route and terminal GPS</summary>
+              <RouteDiagnostics data={data} />
+            </details>
+          )}
+          {tab === 'roles' && admin && <RoleAudit profiles={data.profiles} />}
         </main>
         <footer className="dashboard-footer">
-          BUSTRA · Operations workspace <span>Arrival estimates depend on live GPS</span>
+          BUSTRA · Terminal scheduling and arrival monitoring
         </footer>
       </div>
-      {editor && (
+      {editor && (admin ? editor.entity !== 'trips' : editor.entity === 'trips') && (
         <EntityEditor
           entity={editor.entity}
           record={editor.record}
           data={data}
+          roleOnly={tab === 'roles'}
           onClose={() => setEditor(undefined)}
-          onSaved={async () => {
-            await reload()
-            setMessage('Record saved.')
-          }}
+          onSaved={reload}
         />
       )}
-      {deleting && (
-        <Modal
-          title={`Delete this ${entityNames[deleting.entity]}?`}
-          onClose={() => setDeleting(undefined)}
-        >
-          <p>
-            This permanently removes the record. Records referenced by other data cannot be deleted.
-          </p>
-          {error && <Notice tone="error">{error}</Notice>}
-          <div className="modal-actions">
-            <button className="button button-outline" onClick={() => setDeleting(undefined)}>
-              Keep record
-            </button>
-            <button
-              className="button button-danger"
-              disabled={busy}
-              onClick={() => {
-                void action(
-                  'admin_delete',
-                  { p_entity: deleting.entity, p_id: deleting.id },
-                  'Record deleted.',
-                ).then((ok) => {
-                  if (ok) setDeleting(undefined)
-                })
-              }}
-            >
-              {busy ? 'Deleting…' : 'Delete record'}
-            </button>
-          </div>
-        </Modal>
-      )}
     </div>
+  )
+}
+function LegacyRouteReview({ data, onSaved }: { data: Operations; onSaved: () => Promise<void> }) {
+  const [route, setRoute] = useState(''),
+    [origin, setOrigin] = useState(''),
+    [destination, setDestination] = useState(''),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false)
+  const selected = data.routes.find((r) => r.id === route),
+    terminals = data.terminals.filter((t) => t.status === 'active' && !t.archived_at)
+  async function save() {
+    setBusy(true)
+    setError('')
+    try {
+      await rpc('review_legacy_route', {
+        p_route: route,
+        p_origin: origin,
+        p_destination: destination,
+      })
+      await onSaved()
+      setRoute('')
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="card eta-admin-panel">
+      <div className="eta-admin-content">
+        <h2>Legacy route terminal review</h2>
+        <p>
+          Compare the original labels and coordinates with actual registered terminals. Employees
+          must separately review each legacy schedule and enter its actual planned arrival time.
+        </p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void save()
+          }}
+        >
+          <label className="field">
+            <span>Legacy route</span>
+            <select required value={route} onChange={(e) => setRoute(e.target.value)}>
+              <option value="">Select unmapped route</option>
+              {data.routes
+                .filter((r) => !r.origin_terminal_id)
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.route_name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {selected && (
+            <p>
+              Original endpoints: {selected.origin} ({selected.origin_lat}, {selected.origin_lng}) →{' '}
+              {selected.destination} ({selected.destination_lat}, {selected.destination_lng})
+            </p>
+          )}
+          {(['origin', 'destination'] as const).map((k) => (
+            <label className="field" key={k}>
+              <span>Reviewed {k} terminal</span>
+              <select
+                required
+                value={k === 'origin' ? origin : destination}
+                onChange={(e) => (k === 'origin' ? setOrigin : setDestination)(e.target.value)}
+              >
+                <option value="">Choose actual registered terminal</option>
+                {terminals.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+          {error && <Notice tone="error">{error}</Notice>}
+          <button className="button button-primary" disabled={busy || !route}>
+            Confirm reviewed terminal mapping
+          </button>
+        </form>
+      </div>
+    </section>
   )
 }

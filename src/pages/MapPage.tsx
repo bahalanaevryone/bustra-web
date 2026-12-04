@@ -1,117 +1,73 @@
-import { useEffect, useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { BusFront, Search, MapPin } from 'lucide-react'
-import { BusMap } from '../features/map/BusMap'
 import { useData } from '../hooks/useData'
+import { BusMap } from '../features/map/BusMap'
 import { BusDetails } from '../features/buses/BusDetails'
-import { Empty, Status } from '../components/ui'
-import { ConnectionNotice } from './Home'
+import { Status, Empty } from '../components/ui'
 import { locationAge } from '../lib/utils'
-import { liveMapFeed } from '../features/map/liveMap'
+import { ConnectionNotice } from './Home'
 export function MapPage() {
-  const { feed: sourceFeed, loading, error, demo, waitingRequests } = useData()
-  const feed = liveMapFeed(sourceFeed)
-  const [params, setParams] = useSearchParams()
-  const selected = params.get('trip') || undefined
-  const [routeFilter, setRoute] = useState('')
-  const route = feed.routes.some((r) => r.id === routeFilter) ? routeFilter : ''
-  const [query, setQuery] = useState('')
-  const selectedActive = feed.trips.some((trip) => trip.id === selected)
-  useEffect(() => {
-    if (!loading && !error && routeFilter && !route) setRoute('')
-  }, [loading, error, routeFilter, route])
-  useEffect(() => {
-    if (!loading && !error && selected && !selectedActive) {
-      setParams(
-        (previous) => {
-          const next = new URLSearchParams(previous)
-          next.delete('trip')
-          next.delete('pickup')
-          return next
-        },
-        { replace: true },
-      )
-    }
-  }, [loading, error, selected, selectedActive, setParams])
+  const { feed, loading } = useData(),
+    [params, setParams] = useSearchParams(),
+    selected = params.get('trip') ?? undefined,
+    [terminal, setTerminal] = useState(''),
+    [query, setQuery] = useState('')
   const trips = feed.trips.filter(
     (t) =>
       t.status === 'active' &&
-      (!route || t.route_id === route) &&
+      (!terminal || t.origin_terminal_id === terminal || t.destination_terminal_id === terminal) &&
       `${feed.buses.find((b) => b.id === t.bus_id)?.plate_number} ${feed.routes.find((r) => r.id === t.route_id)?.route_name}`
         .toLowerCase()
         .includes(query.toLowerCase()),
   )
+  useEffect(() => {
+    if (selected && !loading && !feed.trips.some((t) => t.id === selected)) setParams({})
+  }, [selected, loading, feed.trips, setParams])
   return (
     <div className="container page-space">
       <div className="page-heading">
         <div>
           <span className="eyebrow">FOLLOW YOUR JOURNEY</span>
           <h1>Live bus map</h1>
-          <p>Find an active bus and choose your pickup position.</p>
+          <p>Track active buses and their destination terminal arrivals.</p>
         </div>
-        <span className="region-label">
-          <MapPin size={16} /> Mamburao, PH
-        </span>
       </div>
       <ConnectionNotice />
       <div className="map-page-grid">
         <aside className="card">
-          <div className="card-heading">
-            <h3>
-              <BusFront size={18} /> Find your bus
-            </h3>
-          </div>
           <div className="filter-panel">
             <label className="field">
-              <span>Route</span>
-              <select value={route} onChange={(e) => setRoute(e.target.value)}>
-                <option value="">All routes</option>
-                {feed.routes.map((r) => (
-                  <option value={r.id} key={r.id}>
-                    {r.route_name}
+              <span>Terminal</span>
+              <select value={terminal} onChange={(e) => setTerminal(e.target.value)}>
+                <option value="">All terminals</option>
+                {feed.terminals.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
                   </option>
                 ))}
               </select>
             </label>
-            <div className="bus-search">
-              <Search size={16} />
-              <input
-                aria-label="Search buses"
-                placeholder="Search a plate number…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
+            <label className="field">
+              <span>Search buses</span>
+              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </label>
           </div>
           {trips.length ? (
             trips.map((t) => (
-              <button
-                className={`map-bus-card ${selected === t.id ? 'selected' : ''}`}
-                key={t.id}
-                onClick={() => setParams({ trip: t.id })}
-              >
-                <span className="row-between">
-                  <strong>{feed.buses.find((b) => b.id === t.bus_id)?.plate_number}</strong>
-                  <Status value={t.status} />
-                </span>
+              <button className="map-bus-card" key={t.id} onClick={() => setParams({ trip: t.id })}>
+                <strong>{feed.buses.find((b) => b.id === t.bus_id)?.plate_number}</strong>
                 <span>{feed.routes.find((r) => r.id === t.route_id)?.route_name}</span>
+                <Status value={t.status} />
                 <small>
-                  {demo
-                    ? 'Illustrative demo location'
-                    : locationAge(feed.locations.find((l) => l.trip_id === t.id)?.updated_at)}
+                  {locationAge(feed.locations.find((l) => l.trip_id === t.id)?.updated_at)}
                 </small>
               </button>
             ))
           ) : (
-            <Empty title="No active buses">Try another route or check back later.</Empty>
+            <Empty title="No active buses">Check scheduled arrivals or try another terminal.</Empty>
           )}
-          <p className="panel-footnote">
-            Grey markers show outdated positions. Browse without sharing your location.
-          </p>
         </aside>
         <BusMap
-          waitingRequests={waitingRequests}
-          selectedRoute={route || undefined}
           feed={{
             ...feed,
             trips,
@@ -119,17 +75,11 @@ export function MapPage() {
           }}
           selected={selected}
           onSelect={(id) => setParams({ trip: id })}
-          demo={demo}
           large
         />
       </div>
-      {selected && selectedActive && (
-        <BusDetails
-          key={selected}
-          tripId={selected}
-          initialPickup={params.get('pickup') === '1'}
-          onClose={() => setParams({})}
-        />
+      {selected && feed.trips.some((t) => t.id === selected) && (
+        <BusDetails tripId={selected} onClose={() => setParams({})} />
       )}
     </div>
   )

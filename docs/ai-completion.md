@@ -1,3 +1,5 @@
+> Historical documentation. The current terminal-based system is described in [System Overview](system-overview.md), [Setup](setup.md) and [Destination ETA](eta-integration.md). Retired pickup/free-text schedule instructions are not active.
+
 # AI audit, route diagnostics and real-data completion
 
 See [2 December 2026 AI readiness](ai-readiness-2026-12-02.md) for the refreshed live audit, stricter activation checks and expanded model monitor. Measurements and test totals below describe the earlier November release.

@@ -55,7 +55,7 @@ const router = async (p: Point[]) => ({
 })
 
 describe('GPS and direction safeguards', () => {
-  it('confirms a bus approaching a pickup on its ordered assigned path', () => {
+  it('confirms a bus approaching a destination on its ordered assigned path', () => {
     expect(approach(fix, pin, path).movement).toBe('approaching')
   })
   it('rejects moving away and already passed points', () => {
@@ -75,17 +75,17 @@ describe('GPS and direction safeguards', () => {
       expect(() => checkFix(f, now)).toThrow()
   })
   it('rejects a pin off the actual road path and ambiguous overlapping loops', () => {
-    expect(() => approach(fix, [13.225, 120.61], path)).toThrow('Your pickup pin is')
+    expect(() => approach(fix, [13.225, 120.61], path)).toThrow('Your destination terminal is')
     expect(() => project([13.21, 120.6], [...path, ...path.slice().reverse()])).toThrow('loop')
   })
 })
 describe('route mismatch diagnostics', () => {
-  it('distinguishes bus GPS errors from pickup pin errors without widening the corridor', () => {
+  it('distinguishes bus GPS errors from destination terminal errors without widening the corridor', () => {
     const badBus = { ...fix, longitude: 120.602 }
     expect(() => approach(badBus, pin, path)).toThrow('reported bus GPS')
     const diagnostics = routeDiagnostics(badBus, pin, path)
     expect(diagnostics.bus_offset_m).toBeGreaterThan(150)
-    expect(diagnostics.pickup_offset_m).toBe(0)
+    expect(diagnostics.destination_offset_m).toBe(0)
     expect(diagnostics.corridor_limit_m).toBe(150)
   })
   it('refuses reversed/moved endpoint geometry instead of silently replacing it', async () => {
@@ -166,7 +166,7 @@ describe('road estimates and inference fallback', () => {
   })
   it('handles a bus near the pin without claiming a verified arrival', async () => {
     const result = await estimate({ ...fix, latitude: 13.225 }, pin, path, router, null, now)
-    expect(result.status).toBe('near_pickup')
+    expect(result.status).toBe('near_terminal')
     expect(result.road_distance_m).toBeNull()
     expect(result.minutes).toBeNull()
     expect(result.source).toBe('unavailable')

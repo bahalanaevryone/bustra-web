@@ -8,6 +8,7 @@ import { FEATURES } from '../../../supabase/functions/_shared/eta'
 // In-memory format fixture only. Never exported, activated or used as model accuracy evidence.
 const model = {
   schema_version: 1,
+  prediction_target: 'destination_terminal',
   status: 'evaluated',
   eligible: true,
   algorithm: 'LinearRegression',
@@ -65,6 +66,7 @@ it('reports actual untrained, invalid and validated model states without invente
 it('uses full artifact approval for live inference instead of trusting the eligible flag', () => {
   expect(approvedModel(model)).toBe(model)
   for (const candidate of [
+    { ...model, prediction_target: 'passenger_pickup' },
     { ...model, dataset_sha256: '' },
     { ...model, trained_at: null },
     { ...model, metrics: { ...model.metrics, source_trips: 29 } },

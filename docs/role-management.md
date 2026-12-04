@@ -1,3 +1,5 @@
+> Historical documentation. The current terminal-based system is described in [System Overview](system-overview.md), [Setup](setup.md) and [Destination ETA](eta-integration.md). Retired pickup/free-text schedule instructions are not active.
+
 # User, Employee and Admin role management
 
 This update replaces the former one-administrator restriction. Existing authorized Admins may assign **User**, **Employee** or **Admin** to registered accounts through **Admin dashboard → Users → Edit → Account access**. Registration remains unchanged and always creates a User. All three roles use the same Login page.

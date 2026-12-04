@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
+  "prediction_target": "destination_terminal",
   "eligible": false,
   "status": "untrained",
-  "reason": "No verified historical arrival dataset has been evaluated. Routing fallback remains active."
+  "reason": "AI model not yet trained. More verified destination-terminal trip observations are required."
 }

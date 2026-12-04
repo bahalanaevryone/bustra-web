@@ -20,9 +20,10 @@ function evidenceErrors(m: Record<string, any>): string[] {
     m.status !== 'evaluated' ||
     m.algorithm !== 'LinearRegression' ||
     m.timezone !== 'Asia/Manila' ||
+    m.prediction_target !== 'destination_terminal' ||
     JSON.stringify(m.features) !== JSON.stringify(FEATURES)
   )
-    errors.push('The model schema, algorithm, timezone or feature order is unsupported.')
+    errors.push('The model schema, algorithm, prediction target, timezone or feature order is unsupported.')
   if (m.data_kind !== 'verified_observations')
     errors.push(
       'Only verified real observations may be activated; test fixtures are not deployable.',
