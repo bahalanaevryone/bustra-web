@@ -10,6 +10,7 @@ import {
   Users,
   CalendarDays,
   Navigation,
+  UserRound,
 } from 'lucide-react'
 import type { Entity, Trip } from '../types'
 import { useAuth } from '../features/auth/AuthProvider'
@@ -177,12 +178,20 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <Link to="/account">Profile</Link>
-          <p>
-            {profile?.first_name} {profile?.last_name}
-          </p>
+          <Link to="/account" className="sidebar-profile" aria-label="Profile">
+            <span className="sidebar-profile-icon">
+              <UserRound size={19} aria-hidden="true" />
+            </span>
+            <span className="sidebar-profile-copy">
+              <span>Profile</span>
+              <strong>
+                {profile?.first_name} {profile?.last_name}
+              </strong>
+              <small>{profile?.role}</small>
+            </span>
+          </Link>
           <button
-            className="button button-outline"
+            className="button sidebar-logout"
             onClick={() => {
               gps.stop()
               void logout().catch((e) => setError(errorMessage(e)))
@@ -706,78 +715,80 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
                               </>
                             ) : null}
                             {
-                              <td>
-                                {t && (
-                                  <button
-                                    className="text-button"
-                                    aria-label={`View schedule ${data.buses.find((b) => b.id === t.bus_id)?.plate_number}`}
-                                    onClick={() => setDetailTrip(t)}
-                                  >
-                                    Details
-                                  </button>
-                                )}
-                                {((admin && entity !== 'trips') || (t && canEditTrip(t))) && (
-                                  <button
-                                    className="text-button"
-                                    aria-label={`Edit ${entityNames[entity]} ${row.name ?? row.plate_number ?? row.route_name ?? row.first_name ?? id}`}
-                                    onClick={() => setEditor({ entity, record: row })}
-                                  >
-                                    {t?.terminal_review_required
-                                      ? 'Review legacy schedule'
-                                      : 'Edit'}
-                                  </button>
-                                )}
-                                {t &&
-                                  !admin &&
-                                  ['scheduled', 'delayed'].includes(t.status) &&
-                                  (t.created_by === user?.id || t.driver_id === user?.id) && (
+                              <td className="table-action-cell">
+                                <div className="table-actions">
+                                  {t && (
                                     <button
-                                      className="text-button danger-text"
-                                      aria-label={`Cancel schedule ${data.buses.find((b) => b.id === t.bus_id)?.plate_number}`}
-                                      disabled={busy}
-                                      onClick={() => {
-                                        setError('')
-                                        setCancelTarget(t)
-                                      }}
+                                      className="text-button"
+                                      aria-label={`View schedule ${data.buses.find((b) => b.id === t.bus_id)?.plate_number}`}
+                                      onClick={() => setDetailTrip(t)}
                                     >
-                                      Cancel schedule
+                                      Details
                                     </button>
                                   )}
-                                {admin && entity === 'terminals' && !row.archived_at && (
-                                  <button
-                                    className="text-button"
-                                    disabled={busy}
-                                    onClick={() =>
-                                      void action(
-                                        'archive_terminal',
-                                        { p_id: id },
-                                        'Terminal archived; history retained.',
-                                      )
-                                    }
-                                  >
-                                    Archive
-                                  </button>
-                                )}
-                                {admin && ['terminals', 'buses'].includes(entity) && (
-                                  <button
-                                    className="text-button danger-text"
-                                    disabled={busy}
-                                    onClick={() => {
-                                      if (
-                                        window.confirm(
-                                          'Delete this unused registry record? Referenced history prevents deletion.',
-                                        )
-                                      )
+                                  {((admin && entity !== 'trips') || (t && canEditTrip(t))) && (
+                                    <button
+                                      className="text-button"
+                                      aria-label={`Edit ${entityNames[entity]} ${row.name ?? row.plate_number ?? row.route_name ?? row.first_name ?? id}`}
+                                      onClick={() => setEditor({ entity, record: row })}
+                                    >
+                                      {t?.terminal_review_required
+                                        ? 'Review legacy schedule'
+                                        : 'Edit'}
+                                    </button>
+                                  )}
+                                  {t &&
+                                    !admin &&
+                                    ['scheduled', 'delayed'].includes(t.status) &&
+                                    (t.created_by === user?.id || t.driver_id === user?.id) && (
+                                      <button
+                                        className="text-button danger-text"
+                                        aria-label={`Cancel schedule ${data.buses.find((b) => b.id === t.bus_id)?.plate_number}`}
+                                        disabled={busy}
+                                        onClick={() => {
+                                          setError('')
+                                          setCancelTarget(t)
+                                        }}
+                                      >
+                                        Cancel schedule
+                                      </button>
+                                    )}
+                                  {admin && entity === 'terminals' && !row.archived_at && (
+                                    <button
+                                      className="text-button"
+                                      disabled={busy}
+                                      onClick={() =>
                                         void action(
-                                          'admin_delete',
-                                          { p_entity: entity, p_id: id },
-                                          'Unused registry record deleted.',
+                                          'archive_terminal',
+                                          { p_id: id },
+                                          'Terminal archived; history retained.',
                                         )
-                                    }}
-                                  >
-                                    Delete
-                                  </button>
-                                )}
+                                      }
+                                    >
+                                      Archive
+                                    </button>
+                                  )}
+                                  {admin && ['terminals', 'buses'].includes(entity) && (
+                                    <button
+                                      className="text-button danger-text"
+                                      disabled={busy}
+                                      onClick={() => {
+                                        if (
+                                          window.confirm(
+                                            'Delete this unused registry record? Referenced history prevents deletion.',
+                                          )
+                                        )
+                                          void action(
+                                            'admin_delete',
+                                            { p_entity: entity, p_id: id },
+                                            'Unused registry record deleted.',
+                                          )
+                                      }}
+                                    >
+                                      Delete
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             }
                           </tr>

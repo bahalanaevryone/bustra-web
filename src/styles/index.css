@@ -2022,15 +2022,219 @@ body .map-shell.map-with-details {
 }
 .sidebar-bottom {
   margin-top: auto;
-  padding-top: 30px;
+  padding-top: 20px;
 }
-.sidebar-bottom > a {
-  font-size: 0.75rem;
+.sidebar-bottom .sidebar-profile {
   display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  padding: 15px 9px;
+  border-top: 1px solid #2a3d5b;
+  border-radius: 8px;
+  color: #bac9df;
+  text-decoration: none;
+}
+.sidebar-profile:hover {
+  background: #1b304f;
+}
+.sidebar-profile-icon {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border: 1px solid #334966;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  margin-top: 3px;
+}
+.sidebar-profile-copy {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.sidebar-profile-copy > span {
+  font-size: 0.72rem;
+  color: #a8b9d1;
+}
+.sidebar-profile-copy strong {
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #eef4ff;
+  overflow-wrap: anywhere;
+}
+.sidebar-profile-copy small {
+  font-size: 0.69rem;
+  text-transform: capitalize;
+  color: #a8b9d1;
+}
+.sidebar-bottom .sidebar-logout {
+  width: 100%;
+  min-height: 42px;
+  justify-content: flex-start;
+  padding: 10px 13px;
+  margin-top: 5px;
   gap: 10px;
+  border: 1px solid #334966;
+  background: transparent;
+  color: #e5edf9;
+  box-shadow: none;
+}
+.sidebar-bottom .sidebar-logout:hover {
+  background: #1b304f;
+  border-color: #506b90;
+}
+.dashboard-sidebar {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.table-action-cell {
+  min-width: 180px;
+  vertical-align: middle;
+}
+.table-actions {
+  display: flex;
   align-items: center;
-  padding: 13px;
-  color: #94a9c8;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 150px;
+  max-width: 250px;
+}
+.table-actions > .text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 8px 12px;
+  line-height: 1.2;
+  border: 1px solid #d9e3f0;
+  border-radius: 7px;
+  background: #fff;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.table-actions > .text-button:hover {
+  background: #edf3fc;
+  border-color: #b6cae9;
+}
+.table-actions > .danger-text {
+  color: #b42336;
+  background: #fffafa;
+  border-color: #f0d5da;
+}
+.table-actions > .danger-text:hover {
+  background: #ffedf0;
+  border-color: #e1b2bb;
+}
+.account-page {
+  max-width: 1000px;
+}
+.account-page > .page-heading {
+  margin-bottom: 24px;
+}
+.account-profile-card {
+  padding: 30px;
+}
+.account-profile-summary {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.account-profile-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  background: #edf2f9;
+  color: var(--navy);
+}
+.account-profile-identity {
+  min-width: 0;
+}
+.account-profile-identity h2 {
+  margin: 0 0 7px;
+  font-size: 1.4rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.account-profile-email {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.account-profile-email svg {
+  flex-shrink: 0;
+}
+.account-profile-email span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.account-profile-access {
+  padding: 22px 0;
+  color: var(--muted);
+  line-height: 1.75;
+  max-width: 680px;
+}
+.account-profile-access p {
+  margin: 0;
+}
+.account-profile-access .account-role {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--navy);
+  font-size: 0.85rem;
+  margin-bottom: 12px;
+}
+.account-role strong {
+  display: inline-block;
+  padding: 3px 11px;
+  background: #edf2f9;
+  border: 1px solid #dfe6f0;
+  border-radius: 20px;
+  text-transform: capitalize;
+  font-size: 0.78rem;
+}
+.account-profile-actions:empty {
+  display: none;
+}
+@media (max-width: 600px) {
+  .account-profile-card {
+    padding: 22px 18px;
+  }
+  .account-profile-summary {
+    gap: 13px;
+    align-items: flex-start;
+  }
+  .account-profile-avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+  }
+  .account-profile-identity h2 {
+    font-size: 1.15rem;
+  }
+  .account-profile-email {
+    font-size: 0.8rem;
+    align-items: flex-start;
+  }
+  .account-profile-actions .button {
+    width: 100%;
+  }
+  .table-actions > .text-button {
+    min-height: 42px;
+  }
+  .sidebar-bottom {
+    padding-top: 16px;
+  }
 }
 .sidebar-user {
   display: flex;
