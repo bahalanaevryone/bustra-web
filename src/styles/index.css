@@ -3944,4 +3944,6 @@ body:has(.public-nav.open) .arrival-assistant {
 .insight-collection { border-top: 1px solid var(--border, #dce4ee); padding-top: 1rem; }
 .insight-collection summary { cursor: pointer; font-weight: 700; margin-bottom: 1rem; }
 .insight-collection form { display: grid; gap: 1rem; }
+.insight-collection .checkbox { display: flex; align-items: flex-start; gap: .65rem; margin: 0; }
+.insight-collection .checkbox input[type='checkbox'] { width: 18px; height: 18px; min-height: 18px; flex: 0 0 18px; margin: .2rem 0 0; padding: 0; }
 .assistant-answer { padding: .75rem; background: #eef5ff; border-radius: .75rem; margin-bottom: 1rem; }
