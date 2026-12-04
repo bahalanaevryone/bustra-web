@@ -1,9 +1,11 @@
 export function About() {
   return (
-    <div className="container page-space">
-      <span className="eyebrow">ABOUT BUSTRA</span>
-      <h1>A clearer view of your next arrival.</h1>
-      <section className="card">
+    <div className="container page-space about-page">
+      <header className="about-page-header">
+        <span className="eyebrow">ABOUT BUSTRA</span>
+        <h1>A clearer view of your next arrival.</h1>
+      </header>
+      <section className="card about-content" aria-label="About the project">
         <h2>
           BUSTRA: A Web-Based Bus Tracking, Terminal Scheduling, and AI-Based Arrival Time
           Prediction System
