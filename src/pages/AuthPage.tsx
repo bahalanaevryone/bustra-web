@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, Mail, LockKeyhole, UserRound, MapPin } from 'lucide-react'
 import { Brand, Loading, Notice } from '../components/ui'
 import { requireClient } from '../lib/supabase/client'
@@ -20,6 +20,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
   const reset = mode === 'reset'
   const update = mode === 'update-password'
   const navigate = useNavigate()
+  const location = useLocation()
   const [params] = useSearchParams()
   const registrationSubmitted = mode === 'login' && params.get('registered') === '1'
   const intended = safeReturn(params.get('returnTo'))
@@ -27,6 +28,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [credentialsRejected, setCredentialsRejected] = useState(false)
+  const [email, setEmail] = useState(() => {
+    const checked = emailSchema.safeParse(location.state?.email)
+    return checked.success ? checked.data : ''
+  })
   const [message, setMessage] = useState('')
   const [password, setPassword] = useState('')
   const cooldownKey = reset ? 'bustra-recovery-cooldown' : 'bustra-confirmation-cooldown'
@@ -89,6 +95,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
     if (reset && cooldown > 0) return
     setBusy(true)
     setError('')
+    setCredentialsRejected(false)
     setMessage('')
     try {
       const client = requireClient()
@@ -115,7 +122,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
         startCooldown()
         navigate(
           `/login?registered=1${intended ? `&returnTo=${encodeURIComponent(intended)}` : ''}`,
-          { replace: true },
+          { replace: true, state: { email } },
         )
       } else if (reset) {
         const email = emailSchema.parse(values.email)
@@ -162,10 +169,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
             navigate('/verify-email', { state: { email, returnTo: intended }, replace: true })
             return
           }
+          if (error.code === 'invalid_credentials') setCredentialsRejected(true)
           throw new Error(
             error.status === 429
               ? 'Too many sign-in attempts. Please wait and try again.'
-              : 'Unable to sign in. Check your email and password, or confirm your email if you recently registered.',
+              : 'Unable to sign in. Check your email and password.',
           )
         }
         if (!data.user?.email_confirmed_at) {
@@ -234,11 +242,35 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
                   ? 'Choose a strong password or passphrase.'
                   : 'Good to see you. Let’s get you on your way.'}
           </p>
-          {(error || accountError) && <Notice tone="error">{error || accountError}</Notice>}
+          {(error || accountError) && (
+            <Notice tone="error">
+              {error || accountError}
+              {mode === 'login' && credentialsRejected && (
+                <>
+                  <p>
+                    If this email already has an account, registering again does not change its
+                    password.
+                  </p>
+                  <Link to="/reset-password" state={{ email }}>
+                    Reset password to regain access
+                  </Link>
+                </>
+              )}
+            </Notice>
+          )}
           {params.get('confirmed') === '1' && (
             <Notice tone="success">Email confirmed. Sign in to continue.</Notice>
           )}
-          {registrationSubmitted && <Notice>{confirmationMessage}</Notice>}
+          {registrationSubmitted && (
+            <Notice>
+              {confirmationMessage}
+              <p>
+                <Link to="/reset-password" state={{ email }}>
+                  Forgot your existing password?
+                </Link>
+              </p>
+            </Notice>
+          )}
           {message && <Notice tone="success">{message}</Notice>}
           {update && recoveryState === 'checking' && <Loading />}
           {update && recoveryState === 'invalid' && (
@@ -292,6 +324,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
                     <Mail size={18} />
                     <input
                       name="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
                       type="text"
                       inputMode="email"
                       autoComplete="email"
@@ -358,7 +392,9 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
               )}
               {mode === 'login' && (
                 <div className="forgot-line">
-                  <Link to="/reset-password">Forgot password?</Link>
+                  <Link to="/reset-password" state={{ email }}>
+                    Forgot password?
+                  </Link>
                 </div>
               )}
               {register && (

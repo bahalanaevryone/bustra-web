@@ -25,6 +25,14 @@ The hosted sender name is **BUSTRA Accounts**. Confirmation uses the subject **V
 
 ## Current user steps
 
+### Existing account and repeated registration
+
+An existing, confirmed account can receive an obfuscated successful signup response for privacy. Re-registering that email does not replace its existing password. A successful signup HTTP response therefore does not prove that a new account or password was created. The registration notice now explains this uniformly, without exposing whether an arbitrary address exists. The login and recovery pages carry forward only the submitted email; passwords are never copied to navigation state. Invalid credentials offer a direct recovery link instead of implying that verification is the problem.
+
+In the reported case, the account was already verified from the earlier controlled email test. Recent Auth events showed `invalid_credentials`. After using password recovery to set their own password, the owner confirmed they could sign in. No administrator password overwrite, account recreation or email-verification bypass was used. A duplicate recovery request received a short server cooldown; it was not retried while the owner used the active link.
+
+### Verification and recovery
+
 1. Enter your email and password on Login. If the email is unverified, follow the separate verification step and open the newest **Verify your BUSTRA email** message.
 2. If you forgot your password, use Forgot password and open the newest **Reset your BUSTRA password** email to set your own strong password. Never share that link or password with support.
 3. If a link has expired or was already used, request a fresh message after the cooldown.
@@ -34,4 +42,4 @@ Marking a message Not spam is a mailbox-specific action, not a guarantee for oth
 
 ## Verification
 
-The updated implementation passed TypeScript, the production build and a full run of **129 responsive browser checks**. After adding the initial-registration-email follow-through, **15 focused registration/callback checks** also passed across desktop, tablet and mobile, including that new case. Coverage includes removal of the Login confirmation form, the post-credential verification request, wrong-password rejection, cooldown/error handling, password privacy in navigation state and verified callback destinations for all three roles. Software fixtures never send real email or change production passwords. Hosted template equality, request evidence and mailbox receipt were checked separately. Private logs and recipient details are excluded from the repository.
+The updated implementation passed TypeScript, the production build and a full run of **129 responsive browser checks**. After adding the initial-registration-email follow-through, **15 focused registration/callback checks** also passed across desktop, tablet and mobile, including that new case. The repeated-registration guidance and email-prefill follow-up passed TypeScript, a fresh production build and **24 focused browser checks** across the same three viewport sizes. Coverage includes removal of the Login confirmation form, the post-credential verification request, wrong-password rejection, cooldown/error handling, password privacy in navigation state and verified callback destinations for all three roles. Software fixtures never send real email or change production passwords. Hosted template equality, request evidence and mailbox receipt were checked separately. Private logs and recipient details are excluded from the repository.

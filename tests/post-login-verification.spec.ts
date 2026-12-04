@@ -1,6 +1,74 @@
 import { expect, test } from '@playwright/test'
 import { mockSystem, noOverflow } from './fixtures/terminalSystem'
 
+for (const response of ['obfuscated', 'already_exists'] as const) {
+  test(`Repeated registration (${response}) preserves credentials and guides the user to recovery`, async ({
+    page,
+  }) => {
+    await mockSystem(page)
+    let passwordWrites = 0,
+      verificationRequests = 0
+    await page.route('**/auth/v1/user', (r) => {
+      if (r.request().method() === 'PUT') passwordWrites++
+      return r.fallback()
+    })
+    await page.route('**/auth/v1/signup*', (r) =>
+      response === 'obfuscated'
+        ? r.fulfill({
+            json: {
+              user: {
+                id: '00000000-0000-4000-8000-000000000003',
+                email: 'fixture@example.invalid',
+                identities: [],
+              },
+              session: null,
+            },
+          })
+        : r.fulfill({
+            status: 400,
+            json: { error_code: 'user_already_exists', msg: 'User already registered' },
+          }),
+    )
+    await page.route('**/auth/v1/token*', (r) =>
+      r.fulfill({
+        status: 400,
+        json: { error_code: 'invalid_credentials', msg: 'Invalid login credentials' },
+      }),
+    )
+    await page.route('**/auth/v1/resend*', (r) => {
+      verificationRequests++
+      return r.fulfill({ json: {} })
+    })
+    await page.goto('/register')
+    await page.getByLabel('First name', { exact: true }).fill('Fixture')
+    await page.getByLabel('Last name', { exact: true }).fill('Rider')
+    await page.getByLabel('Email address', { exact: true }).fill('  fixture@example.invalid  ')
+    await page.getByLabel('Password', { exact: true }).fill('Fixture new passphrase 2026!')
+    await page.getByLabel('Confirm password', { exact: true }).fill('Fixture new passphrase 2026!')
+    await page.getByRole('button', { name: 'Register', exact: true }).click()
+    await page.waitForURL(/\/login\?registered=1/)
+    await expect(page.getByText('Registration request submitted.', { exact: false })).toContainText(
+      'existing password has not changed',
+    )
+    await expect(page.getByLabel('Email address', { exact: true })).toHaveValue(
+      'fixture@example.invalid',
+    )
+    await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
+    await page.getByLabel('Password', { exact: true }).fill('Fixture new passphrase 2026!')
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(page.getByRole('alert')).toContainText(
+      'registering again does not change its password',
+    )
+    await page.getByRole('link', { name: 'Reset password to regain access', exact: true }).click()
+    await page.waitForURL(/\/reset-password$/)
+    await expect(page.getByLabel('Email address', { exact: true })).toHaveValue(
+      'fixture@example.invalid',
+    )
+    expect(passwordWrites).toBe(0)
+    expect(verificationRequests).toBe(0)
+  })
+}
+
 test('Login has no separate confirmation form and direct verification visits return to Login', async ({
   page,
 }) => {

@@ -130,7 +130,7 @@ test('Registration validates email/password and submits confirmation without aut
   await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text')
   await page.getByRole('button', { name: 'Register', exact: true }).click()
   await page.waitForURL(/\/login\?registered=1/)
-  await expect(page.getByText('Registration submitted!', { exact: false })).toBeVisible()
+  await expect(page.getByText('Registration request submitted.', { exact: false })).toBeVisible()
   expect(submitted.email).toBe('fixture@example.invalid')
   expect(submitted.data).toEqual({ first_name: 'Fixture', last_name: 'Rider' })
   expect(submitted).not.toHaveProperty('role')

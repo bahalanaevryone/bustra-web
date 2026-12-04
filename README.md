@@ -14,7 +14,7 @@ The existing React, TypeScript, Supabase Auth/PostgreSQL/Realtime and Leaflet ap
 | Employee     | Dashboard, Live Map, Bus Schedules, Create Schedule, Active Trips, Profile, Logout. Only creating/assigned Employees update operational schedules; only assigned Employees publish GPS.                  |
 | Admin        | Dashboard, Terminal Management, Bus Management, User Management, Schedule Monitoring, Live Map, Profile, Logout. User Management includes role editing and role-change history. Schedules are read only. |
 
-Registration has First Name, Last Name, Email, Password and Confirm Password, and always creates a User. Promotion changes the existing profile role; it never creates a replacement Auth account or changes its email/password. Every person retains their own credentials. Permissions refresh from the database and the last active Admin is protected.
+Registration has First Name, Last Name, Email, Password and Confirm Password; new accounts default to User. Registering an existing email again does not change its password—use Forgot password to recover access. Promotion changes the existing profile role; it never creates a replacement Auth account or changes its email/password. Every person retains their own credentials. Permissions refresh from the database and the last active Admin is protected.
 
 Login has no separate confirmation form. Unverified accounts continue to a dedicated email-verification step after submitting login details; protected access waits for verified email. Verified accounts sign in normally. Verification links opened from that step finish login at the destination allowed by the account's current database role.
 
