@@ -25,8 +25,8 @@ erDiagram
 | Safe public terminal/schedule/GPS projection | Read         | Read                                         | Read                               |
 | Terminal / bus registry mutation             | Denied       | Denied                                       | Guarded RPC                        |
 | Account / role management                    | Denied       | Denied                                       | Guarded RPC; last-Admin protection |
-| Schedule creation                            | Denied       | Allowed                                      | Denied |
-| Schedule update                              | Denied       | Creating/assigned Employee; lifecycle checks | Denied                             |
+| Schedule creation                            | Denied       | Allowed                                      | Allowed |
+| Schedule update                              | Denied       | Creating/assigned Employee; lifecycle checks | Own unstarted schedules only       |
 | GPS publication / passenger count / arrival  | Denied       | Assigned Employee on eligible trip           | Denied                             |
 | AI status                                    | Denied       | Denied                                       | Read                               |
 | Training-feature/label writes                | Denied       | Denied                                       | Denied in browser                  |

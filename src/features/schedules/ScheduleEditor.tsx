@@ -166,8 +166,9 @@ export function ScheduleEditor({
           </label>
         )}
         <p className="form-help">
-          Terminals and buses are registered by Admin. Employees cannot create terminals here. The
-          same bus and driver cannot have overlapping schedules.
+          Admins and Employees can create schedules using registered buses and terminals. The
+          assigned driver must be an Employee. The same bus and driver cannot have overlapping
+          schedules.
         </p>
         {error && <Notice tone="error">{error}</Notice>}
         <div className="modal-actions">

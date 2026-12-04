@@ -37,6 +37,7 @@ const adminTabs = [
   { key: 'buses', label: 'Bus Management', icon: BusFront },
   { key: 'profiles', label: 'User Management', icon: Users },
   { key: 'trips', label: 'Schedule Monitoring', icon: CalendarDays },
+  { key: 'create', label: 'Create Schedule', icon: CalendarDays },
   { key: 'map', label: 'Live Map', icon: Navigation },
 ]
 const employeeTabs = [
@@ -102,7 +103,7 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
   useEffect(() => {
     if (admin && params.get('tab') === 'roles') {
       setParams({ tab: 'profiles' }, { replace: true })
-    } else if (!admin && params.get('tab') === 'create') {
+    } else if (params.get('tab') === 'create') {
       setEditor({ entity: 'trips' })
       setParams({ tab: 'trips' }, { replace: true })
     }
@@ -125,7 +126,7 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
     }
   }
   function changeTab(key: string) {
-    if (key === 'create' && !admin) {
+    if (key === 'create') {
       setEditor({ entity: 'trips' })
       key = 'trips'
     }
@@ -156,8 +157,8 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
       )
     : []
   const canEditTrip = (t: Trip) =>
-    !admin &&
     (t.created_by === user?.id || t.driver_id === user?.id) &&
+    (!admin || ['scheduled', 'delayed'].includes(t.status)) &&
     !['completed', 'cancelled', 'arrived'].includes(t.status) &&
     (t.status !== 'active' || t.terminal_review_required)
   return (
@@ -230,7 +231,7 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
               </h1>
               <p>
                 {admin
-                  ? 'Manage terminals, buses and accounts. Monitor schedules and arrivals.'
+                  ? 'Manage terminals, buses and accounts. Create schedules and monitor arrivals.'
                   : 'Create terminal schedules and manage your assigned bus trips.'}
               </p>
             </div>
@@ -555,16 +556,15 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
                     </select>
                   </label>
                 )}
-                {((admin && ['terminals', 'buses'].includes(entity)) ||
-                  (!admin && entity === 'trips')) && (
+                {((admin && ['terminals', 'buses'].includes(entity)) || entity === 'trips') && (
                   <button className="button button-primary" onClick={() => setEditor({ entity })}>
                     Add {entityNames[entity]}
                   </button>
                 )}
                 {entity === 'trips' && admin && (
                   <p>
-                    Read-only schedule monitoring. Employees create and update operational
-                    schedules.
+                    Create schedules and assign Employee drivers. You can edit or cancel your own
+                    unstarted schedules; assigned Employees operate the trips.
                   </p>
                 )}
               </div>
@@ -742,7 +742,6 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
                                     </button>
                                   )}
                                   {t &&
-                                    !admin &&
                                     ['scheduled', 'delayed'].includes(t.status) &&
                                     (t.created_by === user?.id || t.driver_id === user?.id) && (
                                       <button
@@ -949,7 +948,7 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
           </dl>
         </Modal>
       )}
-      {editor && (admin ? editor.entity !== 'trips' : editor.entity === 'trips') && (
+      {editor && (admin || editor.entity === 'trips') && (
         <EntityEditor
           entity={editor.entity}
           record={editor.record}

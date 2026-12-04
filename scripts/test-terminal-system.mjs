@@ -231,14 +231,67 @@ try {
   }
   const create = (data = schedule, actor = driver) =>
     as(actor, () => rpc('manage_trip', [null, JSON.stringify(data)]))
-  await test('Admin and passenger cannot create or update operational schedules', async () => {
-    await as(admin, () =>
-      denied(() => rpc('manage_trip', [null, JSON.stringify(schedule)]), /Employee/),
-    )
+  await test('passengers and registry shortcuts cannot create operational schedules', async () => {
     await as(user, () => denied(() => rpc('manage_trip', [null, JSON.stringify(schedule)])))
     await as(admin, () =>
       denied(() => rpc('admin_save', ['trips', null, JSON.stringify(schedule)])),
     )
+  })
+  await test('Admin creates a schedule, assigns an Employee and maintains only its own unstarted record', async () => {
+    const adminSchedule = {
+      ...schedule,
+      departure_at: new Date(Date.now() + 7 * 86400000).toISOString(),
+      scheduled_arrival_at: new Date(Date.now() + 7 * 86400000 + 3600000).toISOString(),
+    }
+    const saved = await create(adminSchedule, admin)
+    const record = (await db.query('select * from public.trips where id=$1', [saved])).rows[0]
+    assert.equal(record.created_by, admin)
+    assert.equal(record.driver_id, driver)
+    assert.equal(record.status, 'scheduled')
+    const amended = {
+      ...adminSchedule,
+      scheduled_arrival_at: new Date(
+        Date.parse(adminSchedule.scheduled_arrival_at) + 600000,
+      ).toISOString(),
+    }
+    await as(admin, () => rpc('manage_trip', [saved, JSON.stringify(amended)]))
+    await as(other, () =>
+      denied(() => rpc('manage_trip', [saved, JSON.stringify(amended)]), /creating or assigned/),
+    )
+    await as(driver, () => rpc('manage_trip', [saved, JSON.stringify(amended)]))
+    await as(admin, () =>
+      denied(
+        () => rpc('manage_trip', [saved, JSON.stringify({ status: 'active' })]),
+        /assigned authorized Employee/,
+      ),
+    )
+    await as(admin, () => denied(() => rpc('publish_location', [saved, 13.22, 120.59, 0, 5])))
+    await as(admin, () => rpc('cancel_schedule', [saved]))
+    assert.equal(await value('select status from public.trips where id=$1', [saved]), 'cancelled')
+  })
+  await test('Admin scheduling keeps registry, chronology, overlap and Employee-driver validation', async () => {
+    const data = {
+      ...schedule,
+      departure_at: new Date(Date.now() + 8 * 86400000).toISOString(),
+      scheduled_arrival_at: new Date(Date.now() + 8 * 86400000 + 3600000).toISOString(),
+    }
+    await denied(() => create({ ...data, destination_terminal_id: a }, admin))
+    await denied(() => create({ ...data, destination_terminal_id: c }, admin))
+    await denied(() => create({ ...data, scheduled_arrival_at: data.departure_at }, admin))
+    await denied(() => create({ ...data, driver_id: admin }, admin), /active employee/)
+    const saved = await create(data, admin)
+    await denied(() => create(data, admin), /overlapping/i)
+    await as(admin, () => rpc('cancel_schedule', [saved]))
+  })
+  await test('unconfirmed and banned Admins cannot create schedules', async () => {
+    await db.query('update auth.users set email_confirmed_at=null where id=$1', [admin])
+    await denied(() => create(schedule, admin), /Verified Employee or Admin/)
+    await db.query(
+      "update auth.users set email_confirmed_at=now(),banned_until=now()+interval '1 hour' where id=$1",
+      [admin],
+    )
+    await denied(() => create(schedule, admin), /Verified Employee or Admin/)
+    await db.query('update auth.users set banned_until=null where id=$1', [admin])
   })
   await test('terminal schedule validates different terminals, active registry records and chronological times', async () => {
     await denied(() => create({ ...schedule, destination_terminal_id: a }))
@@ -277,6 +330,12 @@ try {
         /creating or assigned/,
       ),
     )
+  })
+  await test('Admin cannot overwrite an Employee-created schedule it does not own', async () => {
+    await as(admin, () =>
+      denied(() => rpc('manage_trip', [trip, JSON.stringify(schedule)]), /creating or assigned/),
+    )
+    await as(admin, () => denied(() => rpc('cancel_schedule', [trip]), /creating or assigned/))
   })
   await test('only the assigned active Employee can start or publish location', async () => {
     await as(other, () =>
@@ -621,8 +680,8 @@ try {
         ).rows.length,
         0,
       )
-      await denied(() => rpc('cancel_schedule', [id(30)]), /Employee access/)
-      await denied(() => rpc('manage_trip', [null, JSON.stringify(schedule)]), /Employee access/)
+      await denied(() => rpc('cancel_schedule', [id(30)]), /Verified Employee or Admin access/)
+      await denied(() => rpc('manage_trip', [null, JSON.stringify(schedule)]), /Verified Employee or Admin access/)
     })
     await db.query('update auth.users set email_confirmed_at=now() where id=$1', [driver])
   })

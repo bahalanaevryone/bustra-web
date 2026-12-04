@@ -20,7 +20,7 @@ Admin → Terminal Management → Add terminal: enter its real name/address, cho
 
 Admin → Bus Management: edit each flagged legacy bus and choose its actual registered Home Terminal. Do not choose a random terminal merely to remove a warning. Under Terminal Management, expand the legacy review section to map actual old route endpoints and review the road geometry. A provider-generated driving suggestion is not proof of the roads an operator uses.
 
-Employee → Bus Schedules: review unfinished legacy schedules or create new ones from registered bus/terminal dropdowns. Enter departure date/time and scheduled arrival in Philippine time. Driver assignment may remain empty until start. A creator or assigned Employee can edit; Admin can only monitor. Completed/cancelled records are retained, without invented historical arrival times.
+Admins can use Create Schedule. Employee → Bus Schedules: review unfinished legacy schedules or create new ones from registered bus/terminal dropdowns. Enter departure date/time and scheduled arrival in Philippine time. Driver assignment may remain empty until start. The creating Admin can edit/cancel its own unstarted records. Creating or assigned Employees retain their existing permissions; assigned Employees operate the trips. Completed/cancelled records are retained, without invented historical arrival times.
 
 ## Environment
 

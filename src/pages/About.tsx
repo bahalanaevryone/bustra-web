@@ -15,9 +15,9 @@ export function About() {
           Registered terminals, published schedules and current bus GPS are available without login.
         </p>
         <p>
-          Admins manage terminals, buses and accounts. Employees create schedules and manage
-          assigned operations. Only assigned, authorized adult operators can share bus GPS; tracking
-          controls must be used while safely parked.
+          Admins manage terminals, buses and accounts, and can create schedules. Employees also
+          create schedules and manage assigned operations. Only assigned, authorized adult operators
+          can share bus GPS; tracking controls must be used while safely parked.
         </p>
         <p>
           Location sharing requires the operator’s browser to remain active with precise GPS

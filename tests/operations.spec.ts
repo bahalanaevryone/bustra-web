@@ -51,48 +51,96 @@ test('Admin bus registration requires a registered home terminal', async ({ page
   await expect(dialog).not.toBeVisible()
   expect(calls.find((c) => c.name === 'admin_save')!.body.p_data.home_terminal_id).toBe(ids.a)
 })
-test('Admin schedule monitoring is read only and preserves completed history', async ({ page }) => {
+test('Admin can add schedules while completed history remains protected', async ({ page }) => {
   const { records } = await mockSystem(page, 'admin')
   records.trips[0].status = 'completed'
   await page.goto('/admin?tab=trips')
-  await page.getByRole('button',{name:'History',exact:true}).click()
-  await expect(page.getByText('Read-only schedule monitoring.')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Add schedule', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'History', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Add schedule', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /Edit schedule/ })).toHaveCount(0)
   await expect(page.getByRole('cell', { name: 'Completed', exact: true })).toBeVisible()
   await noOverflow(page)
 })
-test('Employee selects only registered terminals and saves timezone-safe scheduled arrival', async ({
+for (const role of ['employee', 'admin'] as const) {
+  test(`${role} selects registered terminals and saves timezone-safe scheduled arrival`, async ({
+    page,
+  }) => {
+    const { calls, records } = await mockSystem(page, role)
+    await page.goto(`/${role}?tab=trips`)
+    await page.getByRole('button', { name: 'Add schedule', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Select bus').selectOption(ids.bus)
+    await dialog.getByRole('combobox', { name: 'Origin Terminal', exact: true }).selectOption(ids.a)
+    await dialog
+      .getByRole('combobox', { name: 'Destination Terminal', exact: true })
+      .selectOption(ids.b)
+    await expect(dialog.getByText('Generated route:')).toContainText(
+      'Fixture Alpha Terminal \u2192 Fixture Beta Terminal',
+    )
+    await dialog.getByLabel('Departure date (PHT)').fill('2026-12-05')
+    await dialog.getByLabel('Departure time (PHT)').fill('08:00')
+    await dialog.getByLabel('Scheduled arrival (PHT)').fill('2026-12-05T10:00')
+    await dialog
+      .getByRole('combobox', { name: 'Assigned driver', exact: true })
+      .selectOption(ids.employee)
+    await dialog.getByRole('button', { name: 'Save Schedule', exact: true }).click()
+    await expect(dialog).not.toBeVisible()
+    expect(calls.find((c) => c.name === 'manage_trip')!.body.p_data).toMatchObject({
+      origin_terminal_id: ids.a,
+      destination_terminal_id: ids.b,
+      departure_at: '2026-12-05T00:00:00.000Z',
+      scheduled_arrival_at: '2026-12-05T02:00:00.000Z',
+    })
+    expect(records.trips.at(-1)?.created_by).toBe(role === 'admin' ? ids.admin : ids.employee)
+    expect(records.trips.at(-1)?.driver_id).toBe(ids.employee)
+    await expect(
+      page.getByRole('button', { name: 'Start Sharing Location', exact: true }),
+    ).toHaveCount(0)
+    await noOverflow(page)
+  })
+}
+
+test('Admin Create Schedule navigation opens the form and preserves assignment boundaries', async ({
   page,
 }) => {
-  const { calls } = await mockSystem(page, 'employee')
-  await page.goto('/employee?tab=trips')
-  await page.getByRole('button', { name: 'Add schedule', exact: true }).click()
+  const { records } = await mockSystem(page, 'admin')
+  records.trips[0].status = 'scheduled'
+  records.trips[0].departure_at = new Date(Date.now() + 3600000).toISOString()
+  await page.goto('/admin?tab=create')
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Select bus').selectOption(ids.bus)
-  await dialog.getByRole('combobox', { name: 'Origin Terminal', exact: true }).selectOption(ids.a)
-  await dialog
-    .getByRole('combobox', { name: 'Destination Terminal', exact: true })
-    .selectOption(ids.b)
-  await expect(dialog.getByText('Generated route:')).toContainText(
-    'Fixture Alpha Terminal \u2192 Fixture Beta Terminal',
-  )
-  await dialog.getByLabel('Departure date (PHT)').fill('2026-12-05')
-  await dialog.getByLabel('Departure time (PHT)').fill('08:00')
-  await dialog.getByLabel('Scheduled arrival (PHT)').fill('2026-12-05T10:00')
-  await dialog
-    .getByRole('combobox', { name: 'Assigned driver', exact: true })
-    .selectOption(ids.employee)
-  await dialog.getByRole('button', { name: 'Save Schedule', exact: true }).click()
-  await expect(dialog).not.toBeVisible()
-  expect(calls.find((c) => c.name === 'manage_trip')!.body.p_data).toMatchObject({
-    origin_terminal_id: ids.a,
-    destination_terminal_id: ids.b,
-    departure_at: '2026-12-05T00:00:00.000Z',
-    scheduled_arrival_at: '2026-12-05T02:00:00.000Z',
+  await expect(dialog.getByRole('heading', { name: 'Add schedule', exact: true })).toBeVisible()
+  await expect(dialog.getByLabel('Assigned driver').locator('option')).toHaveCount(2)
+  await expect(
+    dialog.getByLabel('Assigned driver').locator(`option[value="${ids.admin}"]`),
+  ).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(page.getByRole('button', { name: /Edit schedule/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Cancel schedule/ })).toHaveCount(0)
+})
+
+test('Admin can edit and cancel its own unstarted schedule while history is retained', async ({
+  page,
+}) => {
+  const { records, calls } = await mockSystem(page, 'admin')
+  Object.assign(records.trips[0], {
+    created_by: ids.admin,
+    status: 'scheduled',
+    departure_at: '2026-12-05T00:00:00Z',
+    scheduled_arrival_at: '2026-12-05T02:00:00Z',
   })
-  await expect(page.getByRole('button', { name: 'Add terminal', exact: true })).toHaveCount(0)
-  await noOverflow(page)
+  await page.goto('/admin?tab=trips')
+  await page.getByRole('button', { name: /Edit schedule/ }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Scheduled arrival (PHT)').fill('2026-12-05T11:00')
+  await dialog.getByRole('button', { name: 'Save Schedule', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(calls.find((c) => c.name === 'manage_trip')?.body.p_id).toBe(ids.trip)
+  await page.getByRole('button', { name: 'Cancel schedule FIXTURE 001', exact: true }).click()
+  await page.getByRole('button', { name: 'Confirm cancellation', exact: true }).click()
+  await page.getByRole('button', { name: 'History', exact: true }).click()
+  await expect(page.getByRole('cell', { name: 'Cancelled', exact: true })).toBeVisible()
+  expect(records.trips).toHaveLength(1)
+  expect(calls.filter((c) => c.name === 'cancel_schedule')).toHaveLength(1)
 })
 test('Employee schedule form rejects identical terminals and backend schedule conflicts', async ({
   page,

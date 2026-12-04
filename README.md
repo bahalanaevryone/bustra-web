@@ -11,8 +11,8 @@ The existing React, TypeScript, Supabase Auth/PostgreSQL/Realtime and Leaflet ap
 | Role         | Navigation and responsibilities                                                                                                                                                                          |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Guest / User | Home, Live Map, Terminals, Bus Schedules, About; Profile/Logout after login. Public arrivals need no account.                                                                                            |
-| Employee     | Dashboard, Live Map, Bus Schedules, Create Schedule, Active Trips, Profile, Logout. Only creating/assigned Employees update operational schedules; only assigned Employees publish GPS.                  |
-| Admin        | Dashboard, Terminal Management, Bus Management, User Management, Schedule Monitoring, Live Map, Profile, Logout. User Management includes role editing and role-change history. Schedules are read only. |
+| Employee     | Dashboard, Live Map, Bus Schedules, Create Schedule, Active Trips, Profile, Logout. Employees update their created/assigned schedules; only assigned Employees publish GPS.                  |
+| Admin        | Dashboard, Terminal Management, Bus Management, User Management, Schedule Monitoring, Create Schedule, Live Map, Profile, Logout. Admins create schedules and edit/cancel their own unstarted records; assigned Employees operate trips. User Management includes role history. |
 
 Registration has First Name, Last Name, Email, Password and Confirm Password; new accounts default to User. Registering an existing email again does not change its password—use Forgot password to recover access. Promotion changes the existing profile role; it never creates a replacement Auth account or changes its email/password. Every person retains their own credentials. Permissions refresh from the database and the last active Admin is protected.
 
@@ -67,6 +67,7 @@ Inactive buses/terminals, equal terminals, inverted timestamps and overlapping b
 - [Setup and safe migration](docs/setup.md)
 - [Destination ETA and real AI training](docs/eta-integration.md)
 - [Delay, arrival ranges, terminal forecasts and travel assistant](docs/ai-features.md)
+- [Admin schedule creation and permissions](docs/admin-schedules.md)
 - [Verification and limitations](docs/verification.md)
 
 No service-role key belongs in browser environment variables or public repository files.
