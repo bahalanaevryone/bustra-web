@@ -93,7 +93,10 @@ export function VerifyEmail() {
         </span>
         <span className="eyebrow">FINISH SIGNING IN</span>
         <h1 id="verification-title">Verify your email</h1>
-        <p>Verify ownership of your email before accessing your account.</p>
+        <p>
+          Open the confirmation link in your email. You will enter your account automatically after
+          verification.
+        </p>
         <p className="verification-address">{email}</p>
         {error && <Notice tone="error">{error}</Notice>}
         {message && <Notice>{message}</Notice>}
@@ -114,9 +117,7 @@ export function VerifyEmail() {
           Spam/Junk. Only the newest verification link can be used.
         </p>
         <p className="auth-switch">
-          <Link to="/login">
-            Use another account or sign in again
-          </Link>
+          <Link to="/login">Use another account or sign in again</Link>
         </p>
       </section>
     </main>

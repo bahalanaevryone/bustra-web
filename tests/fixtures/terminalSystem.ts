@@ -15,7 +15,7 @@ export const ids = {
 export async function mockSystem(
   page: Page,
   role: Role | null = null,
-  options: { verified?: boolean } = {},
+  options: { verified?: boolean; seedSession?: boolean } = {},
 ) {
   await page.route('https://tile.openstreetmap.org/**', (r) => r.abort())
   const stamp = new Date().toISOString(),
@@ -136,7 +136,7 @@ export async function mockSystem(
         created_at: stamp,
       }
     : null
-  if (user) {
+  if (user && options.seedSession !== false) {
     const encode = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url'),
       token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: user.id, aud: 'authenticated', role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.fixture`
     await page.addInitScript(

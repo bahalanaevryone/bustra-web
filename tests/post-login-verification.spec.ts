@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test'
-import { mockSystem, noOverflow } from './fixtures/terminalSystem'
+import { ids, mockSystem, noOverflow } from './fixtures/terminalSystem'
+
+// Only intercepted Auth responses accept these software fixture tokens.
+function confirmationFragment(role: 'user' | 'employee' | 'admin') {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: ids[role], aud: 'authenticated', role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.fixture`
+  return `#access_token=${token}&refresh_token=fixture-refresh&expires_in=3600&token_type=bearer&type=signup`
+}
 
 for (const response of ['obfuscated', 'already_exists'] as const) {
   test(`Repeated registration (${response}) preserves credentials and guides the user to recovery`, async ({
@@ -222,31 +229,89 @@ test('A just-registered account can use its initial verification email during th
   expect(resends).toBe(0)
 })
 
-for (const role of ['user', 'employee', 'admin'] as const) {
-  test(`A verified login-link session enters the ${role} destination without a second login`, async ({
-    page,
-  }) => {
-    await mockSystem(page, role)
-    let logouts = 0
-    await page.route('**/auth/v1/logout*', (r) => {
-      logouts++
-      return r.fulfill({ status: 204 })
+for (const callback of ['/auth/confirm', '/auth/confirm?flow=login']) {
+  for (const role of ['user', 'employee', 'admin'] as const) {
+    test(`A verified ${callback} session enters the ${role} destination without a second login`, async ({
+      page,
+    }) => {
+      await mockSystem(page, role, { seedSession: false })
+      let logouts = 0
+      await page.route('**/auth/v1/logout*', (r) => {
+        logouts++
+        return r.fulfill({ status: 204 })
+      })
+      await page.goto(callback + confirmationFragment(role))
+      await page.waitForURL(
+        role === 'user' ? /\/account$/ : role === 'employee' ? /\/employee$/ : /\/admin$/,
+      )
+      await expect(
+        page.getByRole('heading', {
+          name:
+            role === 'user'
+              ? 'My profile'
+              : role === 'employee'
+                ? 'Employee dashboard'
+                : 'Admin dashboard',
+          exact: true,
+        }),
+      ).toBeVisible()
+      expect(logouts).toBe(0)
+      await page.reload()
+      await expect(
+        page.getByRole('heading', {
+          name:
+            role === 'user'
+              ? 'My profile'
+              : role === 'employee'
+                ? 'Employee dashboard'
+                : 'Admin dashboard',
+          exact: true,
+        }),
+      ).toBeVisible()
     })
-    await page.goto('/auth/confirm?flow=login')
-    await page.waitForURL(
-      role === 'user' ? /\/account$/ : role === 'employee' ? /\/employee$/ : /\/admin$/,
-    )
-    await expect(
-      page.getByRole('heading', {
-        name:
-          role === 'user'
-            ? 'My profile'
-            : role === 'employee'
-              ? 'Employee dashboard'
-              : 'Admin dashboard',
-        exact: true,
+  }
+}
+
+for (const callback of ['/auth/confirm', '/auth/confirm?flow=login']) {
+  test(`Confirmation in a new tab also completes the waiting verification page using ${callback}`, async ({
+    page,
+    context,
+  }) => {
+    await mockSystem(page, 'user', { seedSession: false })
+    let resends = 0
+    await page.route('**/auth/v1/token*', (r) =>
+      r.fulfill({
+        status: 400,
+        json: { error_code: 'email_not_confirmed', msg: 'Email not confirmed' },
       }),
-    ).toBeVisible()
-    expect(logouts).toBe(0)
+    )
+    await page.route('**/auth/v1/resend*', (r) => {
+      resends++
+      return r.fulfill({ json: {} })
+    })
+    await page.goto('/login')
+    await page.getByLabel('Email address', { exact: true }).fill('fixture@example.invalid')
+    await page.getByLabel('Password', { exact: true }).fill('Fixture private passphrase 2026!')
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page.waitForURL(/\/verify-email$/)
+    await expect(page.getByText('Verification request accepted.', { exact: false })).toBeVisible()
+    const emailTab = await context.newPage()
+    await mockSystem(emailTab, 'user', { seedSession: false })
+    await emailTab.goto(callback + confirmationFragment('user'))
+    await emailTab.waitForURL(/\/account$/)
+    await page.bringToFront()
+    await page.waitForURL(/\/account$/)
+    await expect(page.getByRole('heading', { name: 'My profile', exact: true })).toBeVisible()
+    expect(resends).toBe(1)
   })
 }
+
+test('A cached session rejected by Auth cannot finish confirmation', async ({ page }) => {
+  await mockSystem(page, 'user')
+  await page.route('**/auth/v1/user', (r) =>
+    r.fulfill({ status: 401, json: { code: 'session_not_found', msg: 'Session not found' } }),
+  )
+  await page.goto('/auth/confirm')
+  await expect(page.getByRole('alert')).toContainText('invalid or has expired')
+  await expect(page).toHaveURL(/\/auth\/confirm$/)
+})

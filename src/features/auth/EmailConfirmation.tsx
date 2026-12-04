@@ -23,22 +23,14 @@ export function EmailConfirmation() {
         await client.auth.getSession()
         const { data, error } = await client.auth.getUser()
         if (error || !data.user?.email_confirmed_at) throw new Error('Email confirmation required')
-        if (params.get('flow') === 'login') {
-          const result = await client
-            .from('profiles')
-            .select('role')
-            .eq('id', data.user.id)
-            .single()
-          if (result.error || !result.data) throw new Error('Account permissions unavailable')
-          return result.data.role === 'admin'
-            ? '/admin'
-            : result.data.role === 'employee'
-              ? '/employee'
-              : '/account'
-        }
-        const signedOut = await client.auth.signOut({ scope: 'local' })
-        if (signedOut.error) throw signedOut.error
-        return '/login?confirmed=1'
+        // Confirmation already establishes a session. Keep it for both current and legacy links.
+        const result = await client.from('profiles').select('role').eq('id', data.user.id).single()
+        if (result.error || !result.data) throw new Error('Account permissions unavailable')
+        return result.data.role === 'admin'
+          ? '/admin'
+          : result.data.role === 'employee'
+            ? '/employee'
+            : '/account'
       })()
     void attempt.current
       .then((target) => {

@@ -185,11 +185,11 @@ test('Expired confirmation links are explained and unverified cached sessions ca
   await expect(page.getByRole('link', { name: 'Sign in to verify your email' })).toBeVisible()
 })
 
-test('A server-verified confirmation returns to login after signing the confirmation session out', async ({
+test('A server-verified legacy confirmation keeps the session and opens the account', async ({
   page,
 }) => {
   await mockSystem(page, 'user')
   await page.goto('/auth/confirm')
-  await page.waitForURL(/\/login\?confirmed=1/)
-  await expect(page.getByText('Email confirmed. Sign in to continue.')).toBeVisible()
+  await page.waitForURL(/\/account$/)
+  await expect(page.getByRole('heading', { name: 'My profile', exact: true })).toBeVisible()
 })
