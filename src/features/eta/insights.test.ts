@@ -183,5 +183,11 @@ describe('Local trained travel assistant', () => {
     expect(answerQuestion('passenger demand forecast', feed, '').message).toContain(
       'Employees and Admins',
     )
+    feed.terminals[0].name = 'Alpha Grand Terminal'
+    feed.terminals[1].name = 'Beta Grand Terminal'
+    expect(answerQuestion('where is Alpha Grand Terminal', feed, '').message).toContain(
+      'Alpha address',
+    )
+    expect(answerQuestion('where is Alpha', feed, '').message).toContain('Alpha address')
   })
 })

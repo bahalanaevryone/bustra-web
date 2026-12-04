@@ -35,22 +35,29 @@ export function answerQuestion(
   feed: PublicFeed,
   selectedTerminal: string,
   now = Date.now(),
-): { message:string; terminalId?:string; tripId?:string } {
+): { message: string; terminalId?: string; tripId?: string } {
   const active = feed.terminals.filter((t) => t.status === 'active' && !t.archived_at)
   const query = normalize(text).join(' ')
-  const matches = active.filter((t) => {
-    const words = normalize(t.name).filter(
-      (w) => !['terminal', 'bus', 'station', 'fixture'].includes(w),
-    )
-    return (
-      query.includes(normalize(t.name).join(' ')) ||
-      words.some((w) => w.length > 2 && new RegExp(`\\b${w}\\b`).test(query))
-    )
-  })
-  const normalized = matches.reduce(
+  const exact = active.filter((t) => ` ${query} `.includes(` ${normalize(t.name).join(' ')} `))
+  const matches = exact.length
+    ? exact
+    : active.filter((t) => {
+        const words = normalize(t.name).filter(
+          (w) => !['terminal', 'bus', 'station', 'fixture'].includes(w),
+        )
+        return words.some((w) => w.length > 2 && query.split(' ').includes(w))
+      })
+  let normalized = matches.reduce(
     (s, t) => s.replaceAll(normalize(t.name).join(' '), 'terminal'),
     query,
   )
+  if (!exact.length && matches.length) {
+    const entityWords = new Set(matches.flatMap((t) => normalize(t.name)))
+    normalized = query
+      .split(' ')
+      .map((word) => (entityWords.has(word) ? 'terminal' : word))
+      .join(' ')
+  }
   const intent = classifyIntent(normalized)
   const terminal = matches.length === 1 ? matches[0] : active.find((t) => t.id === selectedTerminal)
   if (!intent)
