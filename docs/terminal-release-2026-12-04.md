@@ -39,3 +39,9 @@ Collect at least **60 verified observations across 30 completed real trips**, wi
 - [Verification commands and practical limits](verification.md)
 
 Protected backup files, environment values and private historical records are excluded from the repository. GitHub Pages publication is verified separately against the released commit and live asset.
+
+## Route read-permission correction — 4 December 2026
+
+An authenticated dashboard query reported `permission denied for table routes`. The older route migration granted SELECT column by column. The terminal revision added `origin_terminal_id` and `destination_terminal_id` without extending that allowlist, causing the dashboard's `SELECT *` to fail. Public-feed checks initially missed it because the feed uses a separate database function.
+
+Migration `20261204074312_restore_terminal_route_read_access.sql` grants read access only to those two already-public terminal-ID columns for `anon` and `authenticated`. RLS and RPC-only editing permissions remain unchanged. No records, account roles or credentials are modified. The error was reproduced by a new direct-dashboard-query regression test before applying the fix; all **36 database checks** then passed. The production migration was applied, the new REST route-column probe passed and the security advisor again reported no error-level issues. This probe is now included in deployment checks so a working public feed cannot hide a broken direct route query.

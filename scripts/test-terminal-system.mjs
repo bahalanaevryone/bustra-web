@@ -44,7 +44,9 @@ try {
   const migrations = (await readdir(new URL('../supabase/migrations/', import.meta.url)))
     .filter((n) => n.endsWith('.sql'))
     .sort()
-  for (const name of migrations.filter((n) => !n.includes('terminal_arrival_system')))
+  const terminalMigrationIndex = migrations.findIndex((n) => n.includes('terminal_arrival_system'))
+  assert.notEqual(terminalMigrationIndex, -1, 'Terminal migration must exist')
+  for (const name of migrations.slice(0, terminalMigrationIndex))
     await db.exec(
       await readFile(new URL('../supabase/migrations/' + name, import.meta.url), 'utf8'),
     )
@@ -77,15 +79,27 @@ try {
     "insert into public.eta_training_samples(trip_id,request_id,observed_at,hour_of_day,day_of_week,sample_state,rejection_reason)values($1,$2,now(),10,1,'rejected','bus_off_route')",
     [id(30), id(40)],
   )
-  await db.exec(
-    await readFile(
-      new URL(
-        '../supabase/migrations/' + migrations.find((n) => n.includes('terminal_arrival_system')),
-        import.meta.url,
-      ),
-      'utf8',
-    ),
-  )
+  for (const name of migrations.slice(terminalMigrationIndex))
+    await db.exec(
+      await readFile(new URL('../supabase/migrations/' + name, import.meta.url), 'utf8'),
+    )
+  await test('dashboard SELECT queries include terminal route columns without granting browser writes', async () => {
+    for (const actor of [admin, driver])
+      await as(actor, async () => {
+        for (const table of ['profiles', 'terminals', 'buses', 'routes', 'trips'])
+          await db.query(`select * from public.${table} limit 1`)
+        const result = await db.query(
+          'select origin_terminal_id,destination_terminal_id from public.routes limit 1',
+        )
+        assert.equal(result.rows.length, 1)
+        for (const operation of ['insert', 'update', 'delete'])
+          assert.equal(
+            await value("select has_table_privilege(current_user,'public.routes',$1)", [operation]),
+            false,
+          )
+      })
+    await as(null, () => db.query('select * from public.routes limit 1'), 'anon')
+  })
   await test('migration preserves legacy records without inventing terminals or assignments', async () => {
     assert.equal(await value('select count(*) from public.terminals'), 0)
     assert.equal(

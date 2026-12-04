@@ -6,6 +6,7 @@ const zero = '00000000-0000-4000-8000-000000000000'
 const probes = [
   ['Auth settings', '/auth/v1/settings', undefined, false],
   ['Public terminal feed', '/rest/v1/rpc/public_feed', {}, false],
+  ['Dashboard route columns', '/rest/v1/routes?select=*&limit=0', undefined, false],
   ['Public terminal context', '/rest/v1/rpc/terminal_eta_context', { p_trip: zero }, false],
   [
     'Admin terminal registry',
