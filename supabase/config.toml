@@ -23,3 +23,6 @@ verify_jwt = false # Public arrival reads; handler verifies JWT and database rol
 
 [functions.terminal-insights]
 verify_jwt = false # Handler verifies the Auth user and staff-only RPC before reading aggregate status.
+
+[functions.trip-alerts]
+verify_jwt = false # Worker token required; unsubscribe links use per-subscription secret tokens.

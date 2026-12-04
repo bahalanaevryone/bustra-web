@@ -22,6 +22,8 @@ Login has no separate confirmation form. Unverified accounts continue to a dedic
 
 See [floating arrival assistant, schedule cancellation/history and account security](docs/ui-schedules-security-2026-12-04.md) for the latest UI behavior, Auth configuration and verification limits.
 
+The floating assistant now uses a chat conversation with message bubbles, suggested questions and a fixed composer. Verified users can opt into server-processed near-arrival, verified arrival, delay and cancellation emails for a selected trip once SMTP delivery passes its health check. See [chat and trip email updates](docs/chat-email-alerts.md) for setup, privacy, queue behavior and delivery limits.
+
 For missing confirmation or reset emails, see [email delivery diagnostics and password recovery](docs/email-delivery.md).
 
 ```powershell
