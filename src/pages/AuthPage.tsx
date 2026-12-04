@@ -29,9 +29,6 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [password, setPassword] = useState('')
-  const [showResend, setShowResend] = useState(
-    registrationSubmitted || params.get('confirmation') === 'required',
-  )
   const cooldownKey = reset ? 'bustra-recovery-cooldown' : 'bustra-confirmation-cooldown'
   const [cooldownUntil, setCooldownUntil] = useState(() =>
     Number(sessionStorage.getItem(cooldownKey) || 0),
@@ -77,32 +74,6 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
     setNow(Date.now())
     sessionStorage.setItem(cooldownKey, String(until))
   }
-  async function resend(form: HTMLFormElement) {
-    if (cooldown || busy) return
-    setBusy(true)
-    setError('')
-    setMessage('')
-    try {
-      const email = emailSchema.parse(new FormData(form).get('email'))
-      startCooldown()
-      const { error } = await requireClient().auth.resend({
-        type: 'signup',
-        email,
-        options: { emailRedirectTo: appUrl('/auth/confirm') },
-      })
-      if (error) {
-        if (error.status === 429) throw new Error('Too many requests. Wait before trying again.')
-        throw new Error('Unable to request confirmation right now. Please try again later.')
-      }
-      setMessage(
-        'If this address has an account awaiting confirmation, a confirmation email will be sent. Check your Inbox and Spam/Junk folder.',
-      )
-    } catch (e) {
-      setError(e instanceof ZodError ? e.issues[0].message : errorMessage(e))
-    } finally {
-      setBusy(false)
-    }
-  }
   useEffect(() => {
     if (mode === 'login' && user && profile && params.get('registered') !== '1')
       navigate(
@@ -131,7 +102,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
           password,
           options: {
             data: { first_name, last_name },
-            emailRedirectTo: appUrl('/auth/confirm'),
+            emailRedirectTo: appUrl('/auth/confirm?flow=login'),
           },
         })
         if (error && !['user_already_exists', 'email_exists'].includes(error.code ?? '')) {
@@ -181,16 +152,15 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
         setRecoveryState('complete')
         setMessage('Password updated. You can now sign in with your new password.')
       } else {
+        const email = emailSchema.parse(values.email)
         const { data, error } = await client.auth.signInWithPassword({
-          email: emailSchema.parse(values.email),
+          email,
           password: values.password,
         })
         if (error) {
           if (error.code === 'email_not_confirmed') {
-            setShowResend(true)
-            throw new Error(
-              'Confirm your email address before signing in. You can resend the confirmation email below.',
-            )
+            navigate('/verify-email', { state: { email, returnTo: intended }, replace: true })
+            return
           }
           throw new Error(
             error.status === 429
@@ -200,8 +170,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
         }
         if (!data.user?.email_confirmed_at) {
           await client.auth.signOut({ scope: 'local' })
-          setShowResend(true)
-          throw new Error('Confirm your email address before signing in.')
+          navigate('/verify-email', { state: { email, returnTo: intended }, replace: true })
+          return
         }
       }
     } catch (e) {
@@ -396,8 +366,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
                   All new accounts are passenger accounts. Staff access is assigned by the
                   administrator.
                   <br />
-                  After registering, confirm your email before signing in.{' '}
-                  <strong>Check your Inbox and Spam/Junk folder for the confirmation email.</strong>
+                  After registering, enter your login details. Any required email verification is
+                  shown in the next step.
                 </p>
               )}
               {reset && (
@@ -425,49 +395,6 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
                         : 'Sign in'}
               </button>
             </form>
-          )}
-          {mode === 'login' && (
-            <section className="confirmation-resend">
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setShowResend(!showResend)}
-              >
-                Need a confirmation email?
-              </button>
-              {showResend && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    void resend(e.currentTarget)
-                  }}
-                >
-                  <label className="field">
-                    <span>Confirmation email address</span>
-                    <input
-                      type="text"
-                      inputMode="email"
-                      name="email"
-                      autoComplete="email"
-                      required
-                    />
-                  </label>
-                  <button
-                    className="button button-outline full-width"
-                    disabled={busy || cooldown > 0}
-                  >
-                    {cooldown ? `Resend available in ${cooldown}s` : 'Resend confirmation email'}
-                  </button>
-                  <p className="form-help">
-                    Confirmation emails are only for accounts that have not confirmed their email
-                    yet. If you already confirmed,{' '}
-                    <Link to="/reset-password">use Forgot password</Link> to regain access. Check
-                    Spam/Junk and use the newest email link. The server also limits repeated
-                    requests.
-                  </p>
-                </form>
-              )}
-            </section>
           )}
           <p className="auth-switch">
             {register

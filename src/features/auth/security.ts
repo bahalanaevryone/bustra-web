@@ -24,4 +24,4 @@ export function passwordStrength(value: string) {
     : { score: 2, label: 'Meets requirements' }
 }
 export const confirmationMessage =
-  'Registration submitted! Please confirm your email address before signing in. Check your Inbox and Spam/Junk folder for the confirmation email.'
+  'Registration submitted! Enter your email and password to continue. If your email is not verified, the next step will guide you through verification.'

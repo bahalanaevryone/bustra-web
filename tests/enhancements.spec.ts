@@ -134,10 +134,10 @@ test('Registration validates email/password and submits confirmation without aut
   expect(submitted.email).toBe('fixture@example.invalid')
   expect(submitted.data).toEqual({ first_name: 'Fixture', last_name: 'Rider' })
   expect(submitted).not.toHaveProperty('role')
-  await expect(page.getByRole('button', { name: /Resend available in/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Need a confirmation email?' })).toHaveCount(0)
 })
 
-test('Unconfirmed login is denied and confirmation resend enforces a cooldown', async ({
+test('Unconfirmed login opens a separate verification step with a persistent cooldown', async ({
   page,
 }) => {
   await mockSystem(page)
@@ -164,14 +164,14 @@ test('Unconfirmed login is denied and confirmation resend enforces a cooldown', 
   await page.getByLabel('Email address', { exact: true }).fill('fixture@example.invalid')
   await page.getByLabel('Password', { exact: true }).fill('Fixture passphrase 2026!')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('Confirm your email')
-  await page.getByLabel('Confirmation email address').fill('fixture@example.invalid')
-  await page.getByRole('button', { name: 'Resend confirmation email', exact: true }).click()
-  await expect(page.getByRole('button', { name: /Resend available in/ })).toBeDisabled()
+  await page.waitForURL(/\/verify-email$/)
+  await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Send again in/ })).toBeDisabled()
+  await expect(page.getByLabel('Confirmation email address')).toHaveCount(0)
   expect(resends).toBe(1)
   await page.reload()
-  await page.getByRole('button', { name: 'Need a confirmation email?' }).click()
-  await expect(page.getByRole('button', { name: /Resend available in/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /Send again in/ })).toBeDisabled()
+  expect(resends).toBe(1)
 })
 
 test('Expired confirmation links are explained and unverified cached sessions cannot open profiles', async ({
@@ -182,7 +182,7 @@ test('Expired confirmation links are explained and unverified cached sessions ca
   await page.waitForURL(/\/login/)
   await page.goto('/auth/confirm#error=access_denied&error_code=otp_expired')
   await expect(page.getByRole('alert')).toContainText('invalid or has expired')
-  await expect(page.getByRole('link', { name: 'Resend confirmation email' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Sign in to verify your email' })).toBeVisible()
 })
 
 test('A server-verified confirmation returns to login after signing the confirmation session out', async ({

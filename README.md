@@ -16,6 +16,8 @@ The existing React, TypeScript, Supabase Auth/PostgreSQL/Realtime and Leaflet ap
 
 Registration has First Name, Last Name, Email, Password and Confirm Password, and always creates a User. Promotion changes the existing profile role; it never creates a replacement Auth account or changes its email/password. Every person retains their own credentials. Permissions refresh from the database and the last active Admin is protected.
 
+Login has no separate confirmation form. Unverified accounts continue to a dedicated email-verification step after submitting login details; protected access waits for verified email. Verified accounts sign in normally. Verification links opened from that step finish login at the destination allowed by the account's current database role.
+
 ## Run and verify
 
 See [floating arrival assistant, schedule cancellation/history and account security](docs/ui-schedules-security-2026-12-04.md) for the latest UI behavior, Auth configuration and verification limits.

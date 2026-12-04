@@ -2,6 +2,8 @@
 
 This update extends the existing BUSTRA application. It adds no packages and does not change terminal/bus registries or role assignments.
 
+The latest email workflow uses a separate verification step after login details. See [email verification and actual delivery results](email-delivery.md) for the current behavior and sender configuration.
+
 ## Floating arrival assistant
 
 The circular robot button appears on Home, Live Map, Terminals, Bus Schedules and About. Open it, select a registered terminal, then choose an active bus whose assigned destination is that terminal. The panel reuses `useData`, `useEta` and `EtaPanel`; it submits only the trip ID to the existing prediction service. It shows destination, remaining minutes, expected Philippine arrival time and GPS freshness. There is no general chat, invented service data or generated prediction.
@@ -20,9 +22,9 @@ Cancellation refreshes both staff and public data, opens History and displays a 
 
 Registration keeps the five original fields and always creates a User. Email is trimmed and validated; syntax does not prove mailbox ownership. Supabase Auth already had email confirmation and custom SMTP enabled. The hosted password minimum was only 6 characters and had no character requirements; this update configures **12 characters plus uppercase, lowercase, a digit and a symbol** on the Auth server. Registration and password reset apply the same 12–128 character rules, matching confirmation and a basic common-pattern check. Spaces/passphrases are supported. The strength meter reports rule compliance, not a scientific cracking-time estimate. Passwords are never logged or stored in application tables.
 
-New signup displays: “Registration submitted! Please confirm your email address before signing in. Check your Inbox and Spam/Junk folder for the confirmation email.” It signs out any signup session and does not enter a dashboard. Existing-email responses remain generic. Login explains an unconfirmed-email response without disclosing unnecessary account information.
+New signup directs the user to enter login details. It signs out any signup session and does not enter a dashboard automatically. Existing-email responses remain generic. Login moves an unconfirmed account into a separate verification step without adding another email form to Login. Protected access still requires server-verified email.
 
-Confirmation links target `/bustra-web/auth/confirm`. The page verifies the resulting user with Supabase Auth, requires `email_confirmed_at`, signs the confirmation session out and sends the user to Login with a success notice. Invalid/expired links show an explanation and a resend link. Resend has a 60-second cooldown surviving refresh; Supabase also enforces server request/email limits. This browser cooldown is not the server abuse boundary.
+New confirmation links target `/bustra-web/auth/confirm?flow=login`. The page verifies the resulting user with Supabase Auth, requires `email_confirmed_at`, reads the current database role and finishes login at the correct destination. Legacy links without the flow parameter return to Login. Invalid/expired links show an explanation and a link back to the login/verification flow. Verification requests have a 60-second cooldown surviving refresh; Supabase also enforces server request/email limits. This browser cooldown is not the server abuse boundary.
 
 The migration restricts profile reads/name updates and staff-role helpers to non-banned, non-deleted accounts with verified email. This also rejects an old unconfirmed cached session. Role promotion does not alter an Auth ID, email, password or personal details. Existing credentials are not reset by the stronger new-password policy.
 

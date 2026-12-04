@@ -1,0 +1,184 @@
+import { expect, test } from '@playwright/test'
+import { mockSystem, noOverflow } from './fixtures/terminalSystem'
+
+test('Login has no separate confirmation form and direct verification visits return to Login', async ({
+  page,
+}) => {
+  await mockSystem(page)
+  await page.goto('/login?confirmation=required')
+  await expect(page.getByRole('heading', { name: 'Sign in to BUSTRA' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Need a confirmation email?' })).toHaveCount(0)
+  await expect(page.getByLabel('Confirmation email address')).toHaveCount(0)
+  await page.goto('/verify-email')
+  await page.waitForURL(/\/login$/)
+  await noOverflow(page)
+})
+
+test('Incorrect credentials do not request a verification email or enter protected pages', async ({
+  page,
+}) => {
+  await mockSystem(page)
+  let resends = 0
+  await page.route('**/auth/v1/token*', (r) =>
+    r.fulfill({
+      status: 400,
+      json: { error_code: 'invalid_credentials', msg: 'Invalid login credentials' },
+    }),
+  )
+  await page.route('**/auth/v1/resend*', (r) => {
+    resends++
+    return r.fulfill({ json: {} })
+  })
+  await page.goto('/login')
+  await page.getByLabel('Email address', { exact: true }).fill('fixture@example.invalid')
+  await page.getByLabel('Password', { exact: true }).fill('Fixture wrong password 2026!')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Unable to sign in')
+  await expect(page).toHaveURL(/\/login$/)
+  expect(resends).toBe(0)
+})
+
+test('The verification step sends one real Auth request format and never stores the password in navigation state', async ({
+  page,
+}, info) => {
+  await mockSystem(page)
+  let resends = 0
+  const password = 'Fixture private passphrase 2026!'
+  await page.route('**/auth/v1/token*', (r) =>
+    r.fulfill({
+      status: 400,
+      json: { error_code: 'email_not_confirmed', msg: 'Email not confirmed' },
+    }),
+  )
+  await page.route('**/auth/v1/resend*', (r) => {
+    resends++
+    const body = r.request().postDataJSON()
+    expect(body.type).toBe('signup')
+    expect(body.email).toBe('fixture@example.invalid')
+    expect(new URL(r.request().url()).searchParams.get('redirect_to')).toMatch(
+      /\/auth\/confirm\?flow=login$/,
+    )
+    expect(body).not.toHaveProperty('password')
+    return r.fulfill({ json: {} })
+  })
+  await page.goto('/login')
+  await page.getByLabel('Email address', { exact: true }).fill('fixture@example.invalid')
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.waitForURL(/\/verify-email$/)
+  await expect(page.getByText('Verification request accepted.', { exact: false })).toBeVisible()
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(password)
+  expect(page.url()).not.toContain('fixture@example.invalid')
+  expect(resends).toBe(1)
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await noOverflow(page)
+  await page.screenshot({
+    path: `.artifacts/post-login-verification-${info.project.name}.png`,
+    fullPage: true,
+  })
+})
+
+test('Verification delivery errors remain visible and do not claim an email was sent', async ({
+  page,
+}) => {
+  await mockSystem(page)
+  await page.route('**/auth/v1/token*', (r) =>
+    r.fulfill({
+      status: 400,
+      json: { error_code: 'email_not_confirmed', msg: 'Email not confirmed' },
+    }),
+  )
+  await page.route('**/auth/v1/resend*', (r) =>
+    r.fulfill({
+      status: 429,
+      json: { error_code: 'over_email_send_rate_limit', msg: 'Too many requests' },
+    }),
+  )
+  await page.goto('/login')
+  await page.getByLabel('Email address', { exact: true }).fill('fixture@example.invalid')
+  await page.getByLabel('Password', { exact: true }).fill('Fixture private passphrase 2026!')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.waitForURL(/\/verify-email$/)
+  await expect(page.getByRole('alert')).toContainText('Too many verification requests')
+  await expect(page.getByText('Verification request accepted.', { exact: false })).toHaveCount(0)
+})
+
+test('A just-registered account can use its initial verification email during the login cooldown', async ({
+  page,
+}) => {
+  await mockSystem(page)
+  let resends = 0
+  await page.route('**/auth/v1/signup*', (r) => {
+    expect(new URL(r.request().url()).searchParams.get('redirect_to')).toMatch(
+      /\/auth\/confirm\?flow=login$/,
+    )
+    return r.fulfill({
+      json: {
+        user: {
+          id: '00000000-0000-4000-8000-000000000003',
+          email: 'fixture@example.invalid',
+          identities: [],
+        },
+        session: null,
+      },
+    })
+  })
+  await page.route('**/auth/v1/token*', (r) =>
+    r.fulfill({
+      status: 400,
+      json: { error_code: 'email_not_confirmed', msg: 'Email not confirmed' },
+    }),
+  )
+  await page.route('**/auth/v1/resend*', (r) => {
+    resends++
+    return r.fulfill({ json: {} })
+  })
+  await page.goto('/register')
+  await page.getByLabel('First name', { exact: true }).fill('Fixture')
+  await page.getByLabel('Last name', { exact: true }).fill('Rider')
+  await page.getByLabel('Email address', { exact: true }).fill('fixture@example.invalid')
+  await page.getByLabel('Password', { exact: true }).fill('Fixture private passphrase 2026!')
+  await page
+    .getByLabel('Confirm password', { exact: true })
+    .fill('Fixture private passphrase 2026!')
+  await page.getByRole('button', { name: 'Register', exact: true }).click()
+  await page.waitForURL(/\/login\?registered=1/)
+  await page.getByLabel('Email address', { exact: true }).fill('fixture@example.invalid')
+  await page.getByLabel('Password', { exact: true }).fill('Fixture private passphrase 2026!')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.waitForURL(/\/verify-email$/)
+  await expect(
+    page.getByText('A verification email was recently requested.', { exact: false }),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: /Send again in/ })).toBeDisabled()
+  expect(resends).toBe(0)
+})
+
+for (const role of ['user', 'employee', 'admin'] as const) {
+  test(`A verified login-link session enters the ${role} destination without a second login`, async ({
+    page,
+  }) => {
+    await mockSystem(page, role)
+    let logouts = 0
+    await page.route('**/auth/v1/logout*', (r) => {
+      logouts++
+      return r.fulfill({ status: 204 })
+    })
+    await page.goto('/auth/confirm?flow=login')
+    await page.waitForURL(
+      role === 'user' ? /\/account$/ : role === 'employee' ? /\/employee$/ : /\/admin$/,
+    )
+    await expect(
+      page.getByRole('heading', {
+        name:
+          role === 'user'
+            ? 'My profile'
+            : role === 'employee'
+              ? 'Employee dashboard'
+              : 'Admin dashboard',
+        exact: true,
+      }),
+    ).toBeVisible()
+    expect(logouts).toBe(0)
+  })
+}

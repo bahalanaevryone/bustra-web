@@ -2,13 +2,21 @@ project_id = "bustra-web"
 
 [auth]
 site_url = "https://bahalanaevryone.github.io/bustra-web/"
-additional_redirect_urls = ["https://bahalanaevryone.github.io/bustra-web/auth/confirm", "https://bahalanaevryone.github.io/bustra-web/login", "https://bahalanaevryone.github.io/bustra-web/update-password", "http://127.0.0.1:5173/auth/confirm", "http://127.0.0.1:5173/login", "http://127.0.0.1:5173/update-password"]
+additional_redirect_urls = ["https://bahalanaevryone.github.io/bustra-web/auth/confirm", "https://bahalanaevryone.github.io/bustra-web/auth/confirm?flow=login", "https://bahalanaevryone.github.io/bustra-web/login", "https://bahalanaevryone.github.io/bustra-web/update-password", "http://127.0.0.1:5173/auth/confirm", "http://127.0.0.1:5173/auth/confirm?flow=login", "http://127.0.0.1:5173/login", "http://127.0.0.1:5173/update-password"]
 minimum_password_length = 12
 password_requirements = "lower_upper_letters_digits_symbols"
 
 [auth.email]
 enable_confirmations = true
 max_frequency = "60s"
+
+[auth.email.template.confirmation]
+subject = "Verify your BUSTRA email"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Reset your BUSTRA password"
+content_path = "./supabase/templates/recovery.html"
 
 [functions.predict-eta]
 verify_jwt = false # Public arrival reads; handler verifies JWT and database role for every staff action.

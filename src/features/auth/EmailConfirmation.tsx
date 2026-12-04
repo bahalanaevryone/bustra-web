@@ -6,7 +6,7 @@ import { Loading, Notice } from '../../components/ui'
 export function EmailConfirmation() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const attempt = useRef<Promise<void> | null>(null)
+  const attempt = useRef<Promise<string> | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let disposed = false
@@ -23,12 +23,26 @@ export function EmailConfirmation() {
         await client.auth.getSession()
         const { data, error } = await client.auth.getUser()
         if (error || !data.user?.email_confirmed_at) throw new Error('Email confirmation required')
+        if (params.get('flow') === 'login') {
+          const result = await client
+            .from('profiles')
+            .select('role')
+            .eq('id', data.user.id)
+            .single()
+          if (result.error || !result.data) throw new Error('Account permissions unavailable')
+          return result.data.role === 'admin'
+            ? '/admin'
+            : result.data.role === 'employee'
+              ? '/employee'
+              : '/account'
+        }
         const signedOut = await client.auth.signOut({ scope: 'local' })
         if (signedOut.error) throw signedOut.error
+        return '/login?confirmed=1'
       })()
     void attempt.current
-      .then(() => {
-        if (!disposed) navigate('/login?confirmed=1', { replace: true })
+      .then((target) => {
+        if (!disposed) navigate(target, { replace: true })
       })
       .catch(() => {
         if (!disposed) {
@@ -49,8 +63,8 @@ export function EmailConfirmation() {
             This confirmation link is invalid or has expired. Request a new confirmation email and
             use the most recent link.
           </Notice>
-          <Link className="button button-primary" to="/login?confirmation=required">
-            Resend confirmation email
+          <Link className="button button-primary" to="/login">
+            Sign in to verify your email
           </Link>
         </>
       ) : (
