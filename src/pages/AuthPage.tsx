@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, Mail, LockKeyhole, UserRound, MapPin } from 'lucide-react'
-import { Brand, Notice } from '../components/ui'
+import { Brand, Loading, Notice } from '../components/ui'
 import { requireClient } from '../lib/supabase/client'
 import { errorMessage, registrationSchema, safeReturn } from '../lib/utils'
 import { useAuth } from '../features/auth/AuthProvider'
@@ -32,9 +32,39 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
   const [showResend, setShowResend] = useState(
     registrationSubmitted || params.get('confirmation') === 'required',
   )
+  const cooldownKey = reset ? 'bustra-recovery-cooldown' : 'bustra-confirmation-cooldown'
   const [cooldownUntil, setCooldownUntil] = useState(() =>
-    Number(sessionStorage.getItem('bustra-confirmation-cooldown') || 0),
+    Number(sessionStorage.getItem(cooldownKey) || 0),
   )
+  const [recoveryState, setRecoveryState] = useState<'checking' | 'ready' | 'invalid' | 'complete'>(
+    'checking',
+  )
+  const recoveryCheck = useRef<Promise<boolean> | null>(null)
+  useEffect(() => {
+    if (!update) return
+    let disposed = false
+    if (!recoveryCheck.current)
+      recoveryCheck.current = (async () => {
+        const fragment = new URLSearchParams(window.location.hash.slice(1))
+        if (
+          params.has('error') ||
+          params.has('error_code') ||
+          fragment.has('error') ||
+          fragment.has('error_code')
+        )
+          return false
+        const client = requireClient()
+        await client.auth.getSession()
+        const { data, error } = await client.auth.getUser()
+        return !error && !!data.user?.email_confirmed_at
+      })().catch(() => false)
+    void recoveryCheck.current.then((valid) => {
+      if (!disposed) setRecoveryState(valid ? 'ready' : 'invalid')
+    })
+    return () => {
+      disposed = true
+    }
+  }, [update, params])
   const [now, setNow] = useState(Date.now())
   const cooldown = Math.max(0, Math.ceil((cooldownUntil - now) / 1000))
   useEffect(() => {
@@ -45,7 +75,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
     const until = Date.now() + 60000
     setCooldownUntil(until)
     setNow(Date.now())
-    sessionStorage.setItem('bustra-confirmation-cooldown', String(until))
+    sessionStorage.setItem(cooldownKey, String(until))
   }
   async function resend(form: HTMLFormElement) {
     if (cooldown || busy) return
@@ -85,6 +115,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
       )
   }, [user, profile, navigate, mode, intended, params])
   async function submit(form: HTMLFormElement) {
+    if (reset && cooldown > 0) return
     setBusy(true)
     setError('')
     setMessage('')
@@ -116,19 +147,38 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
           { replace: true },
         )
       } else if (reset) {
-        const { error } = await client.auth.resetPasswordForEmail(emailSchema.parse(values.email), {
+        const email = emailSchema.parse(values.email)
+        startCooldown()
+        const { error } = await client.auth.resetPasswordForEmail(email, {
           redirectTo: appUrl('/update-password'),
         })
-        if (error) throw error
+        if (error)
+          throw new Error(
+            error.status === 429
+              ? 'Too many reset requests. Wait before requesting another link.'
+              : 'The password-reset request could not be completed. Please try again after the cooldown.',
+          )
         setMessage(
-          'If an account exists for that email, you’ll receive a password reset link. Check your inbox and spam folder.',
+          'Reset request accepted. If this address has an account, check Inbox and Spam/Junk for the reset email. Use the newest link.',
         )
       } else if (update) {
+        if (recoveryState !== 'ready')
+          throw new Error('Open a valid reset link before choosing a new password.')
         passwordSchema.parse(values.password)
         if (values.password !== values.confirm) throw new Error('Passwords do not match.')
         const { error } = await client.auth.updateUser({ password: values.password })
-        if (error) throw error
+        if (error) {
+          if (
+            error.status === 401 ||
+            ['session_not_found', 'refresh_token_not_found'].includes(error.code ?? '')
+          ) {
+            setRecoveryState('invalid')
+            throw new Error('Your reset session has expired. Request a new password reset email.')
+          }
+          throw error
+        }
         await client.auth.signOut()
+        setRecoveryState('complete')
         setMessage('Password updated. You can now sign in with your new password.')
       } else {
         const { data, error } = await client.auth.signInWithPassword({
@@ -220,139 +270,162 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
           )}
           {registrationSubmitted && <Notice>{confirmationMessage}</Notice>}
           {message && <Notice tone="success">{message}</Notice>}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              void submit(e.currentTarget)
-            }}
-          >
-            {register && (
-              <div className="form-two-col">
+          {update && recoveryState === 'checking' && <Loading />}
+          {update && recoveryState === 'invalid' && (
+            <Notice tone="error">
+              This password-reset link is invalid or has expired. Open the newest reset email, or{' '}
+              <Link to="/reset-password">request a new reset link</Link>. Check Spam/Junk as well as
+              Inbox.
+            </Notice>
+          )}
+          {(!update || recoveryState === 'ready') && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                void submit(e.currentTarget)
+              }}
+            >
+              {register && (
+                <div className="form-two-col">
+                  <label className="field">
+                    <span>First name</span>
+                    <div className="input-icon">
+                      <UserRound size={17} />
+                      <input
+                        name="first_name"
+                        autoComplete="given-name"
+                        placeholder="First name"
+                        required
+                        maxLength={80}
+                      />
+                    </div>
+                  </label>
+                  <label className="field">
+                    <span>Last name</span>
+                    <div className="input-icon">
+                      <UserRound size={17} />
+                      <input
+                        name="last_name"
+                        autoComplete="family-name"
+                        placeholder="Last name"
+                        required
+                        maxLength={80}
+                      />
+                    </div>
+                  </label>
+                </div>
+              )}
+              {!update && (
                 <label className="field">
-                  <span>First name</span>
+                  <span>Email address</span>
                   <div className="input-icon">
-                    <UserRound size={17} />
+                    <Mail size={18} />
                     <input
-                      name="first_name"
-                      autoComplete="given-name"
-                      placeholder="First name"
+                      name="email"
+                      type="text"
+                      inputMode="email"
+                      autoComplete="email"
+                      placeholder="you@example.com"
                       required
-                      maxLength={80}
                     />
                   </div>
                 </label>
+              )}
+              {!reset && (
                 <label className="field">
-                  <span>Last name</span>
+                  <span>Password</span>
                   <div className="input-icon">
-                    <UserRound size={17} />
+                    <LockKeyhole size={18} />
                     <input
-                      name="last_name"
-                      autoComplete="family-name"
-                      placeholder="Last name"
+                      name="password"
+                      type={visible ? 'text' : 'password'}
+                      autoComplete={register || update ? 'new-password' : 'current-password'}
+                      placeholder={
+                        register || update ? 'At least 12 characters' : 'Enter your password'
+                      }
+                      minLength={register || update ? 12 : 1}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      maxLength={128}
                       required
-                      maxLength={80}
+                    />
+                    <button
+                      type="button"
+                      aria-label={visible ? 'Hide password' : 'Show password'}
+                      onClick={() => setVisible(!visible)}
+                    >
+                      {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
+                </label>
+              )}
+              {(register || update) && (
+                <label className="field">
+                  <span>Confirm password</span>
+                  <div className="input-icon">
+                    <LockKeyhole size={18} />
+                    <input
+                      name="confirm"
+                      type={visible ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      placeholder="Re-enter your password"
+                      required
                     />
                   </div>
                 </label>
-              </div>
-            )}
-            {!update && (
-              <label className="field">
-                <span>Email address</span>
-                <div className="input-icon">
-                  <Mail size={18} />
-                  <input
-                    name="email"
-                    type="text"
-                    inputMode="email"
-                    autoComplete="email"
-                    placeholder="you@example.com"
-                    required
+              )}
+              {(register || update) && (
+                <div className="password-guidance">
+                  <p className="form-help">{passwordRules}</p>
+                  <meter
+                    min={0}
+                    max={3}
+                    value={passwordStrength(password).score}
+                    aria-label="Password strength"
                   />
+                  <small>{passwordStrength(password).label}</small>
                 </div>
-              </label>
-            )}
-            {!reset && (
-              <label className="field">
-                <span>Password</span>
-                <div className="input-icon">
-                  <LockKeyhole size={18} />
-                  <input
-                    name="password"
-                    type={visible ? 'text' : 'password'}
-                    autoComplete={register || update ? 'new-password' : 'current-password'}
-                    placeholder={
-                      register || update ? 'At least 12 characters' : 'Enter your password'
-                    }
-                    minLength={register || update ? 12 : 1}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    maxLength={128}
-                    required
-                  />
-                  <button
-                    type="button"
-                    aria-label={visible ? 'Hide password' : 'Show password'}
-                    onClick={() => setVisible(!visible)}
-                  >
-                    {visible ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
+              )}
+              {mode === 'login' && (
+                <div className="forgot-line">
+                  <Link to="/reset-password">Forgot password?</Link>
                 </div>
-              </label>
-            )}
-            {(register || update) && (
-              <label className="field">
-                <span>Confirm password</span>
-                <div className="input-icon">
-                  <LockKeyhole size={18} />
-                  <input
-                    name="confirm"
-                    type={visible ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    placeholder="Re-enter your password"
-                    required
-                  />
-                </div>
-              </label>
-            )}
-            {(register || update) && (
-              <div className="password-guidance">
-                <p className="form-help">{passwordRules}</p>
-                <meter
-                  min={0}
-                  max={3}
-                  value={passwordStrength(password).score}
-                  aria-label="Password strength"
-                />
-                <small>{passwordStrength(password).label}</small>
-              </div>
-            )}
-            {mode === 'login' && (
-              <div className="forgot-line">
-                <Link to="/reset-password">Forgot password?</Link>
-              </div>
-            )}
-            {register && (
-              <p className="form-help">
-                All new accounts are passenger accounts. Staff access is assigned by the
-                administrator.
-                <br />
-                After registering, confirm your email before signing in.{' '}
-                <strong>Check your Inbox and Spam/Junk folder for the confirmation email.</strong>
-              </p>
-            )}
-            <button className="button button-primary full-width" type="submit" disabled={busy}>
-              {busy
-                ? 'Please wait…'
-                : register
-                  ? 'Register'
-                  : reset
-                    ? 'Send reset link'
-                    : update
-                      ? 'Update password'
-                      : 'Sign in'}
-            </button>
-          </form>
+              )}
+              {register && (
+                <p className="form-help">
+                  All new accounts are passenger accounts. Staff access is assigned by the
+                  administrator.
+                  <br />
+                  After registering, confirm your email before signing in.{' '}
+                  <strong>Check your Inbox and Spam/Junk folder for the confirmation email.</strong>
+                </p>
+              )}
+              {reset && (
+                <p className="form-help">
+                  Already confirmed your email? Use this form rather than Resend Confirmation. If
+                  the email is in Spam/Junk, select “Not spam”. Only the newest reset link should be
+                  used.
+                </p>
+              )}
+              <button
+                className="button button-primary full-width"
+                type="submit"
+                disabled={busy || (reset && cooldown > 0)}
+              >
+                {busy
+                  ? 'Please wait…'
+                  : register
+                    ? 'Register'
+                    : reset
+                      ? cooldown > 0
+                        ? `Request another link in ${cooldown}s`
+                        : 'Send reset link'
+                      : update
+                        ? 'Update password'
+                        : 'Sign in'}
+              </button>
+            </form>
+          )}
           {mode === 'login' && (
             <section className="confirmation-resend">
               <button
@@ -386,7 +459,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
                     {cooldown ? `Resend available in ${cooldown}s` : 'Resend confirmation email'}
                   </button>
                   <p className="form-help">
-                    Use the newest email link. The server also limits repeated requests.
+                    Confirmation emails are only for accounts that have not confirmed their email
+                    yet. If you already confirmed,{' '}
+                    <Link to="/reset-password">use Forgot password</Link> to regain access. Check
+                    Spam/Junk and use the newest email link. The server also limits repeated
+                    requests.
                   </p>
                 </form>
               )}
