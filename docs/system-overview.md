@@ -6,7 +6,7 @@ The central question is: **When will my bus arrive at the terminal?**
 
 Guests select a registered terminal to view arriving/departing buses, origin/destination, scheduled times, estimated arrival and status. The homepage includes upcoming arrivals and a live bus map. No passenger account, pin or request is needed. Stale GPS never appears as a current live position.
 
-Admin manages terminals, buses, existing accounts and roles. A bus has a registered Home Terminal but can travel between other terminals. Admin schedule monitoring is read only. Account/role management links appear only to Admin; protected routes and server permissions also deny direct unauthorized access.
+Admin manages terminals, buses, existing accounts and roles. User Management is the single page for editing account details, changing roles and viewing role-change history. The former Role Management link redirects there. A bus has a registered Home Terminal but can travel between other terminals. Admin schedule monitoring is read only. User Management appears only to Admin; protected routes and server permissions also deny direct unauthorized access.
 
 Employees create schedules from registered buses/terminals. The database generates the route name, rejects overlaps, inactive resources, equal terminals and inverted schedule times, and preserves finished records. A creator or assigned Employee can update an unfinished schedule. Only the assigned Employee starts a trip, publishes GPS, changes the passenger count or verifies arrival.
 

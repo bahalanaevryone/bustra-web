@@ -8,11 +8,11 @@ The existing React, TypeScript, Supabase Auth/PostgreSQL/Realtime and Leaflet ap
 
 ## Roles
 
-| Role         | Navigation and responsibilities                                                                                                                                                         |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Guest / User | Home, Live Map, Terminals, Bus Schedules, About; Profile/Logout after login. Public arrivals need no account.                                                                           |
-| Employee     | Dashboard, Live Map, Bus Schedules, Create Schedule, Active Trips, Profile, Logout. Only creating/assigned Employees update operational schedules; only assigned Employees publish GPS. |
-| Admin        | Dashboard, Terminal Management, Bus Management, User Management, Role Management, Schedule Monitoring, Live Map, Profile, Logout. Schedules are read only.                              |
+| Role         | Navigation and responsibilities                                                                                                                                                                          |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Guest / User | Home, Live Map, Terminals, Bus Schedules, About; Profile/Logout after login. Public arrivals need no account.                                                                                            |
+| Employee     | Dashboard, Live Map, Bus Schedules, Create Schedule, Active Trips, Profile, Logout. Only creating/assigned Employees update operational schedules; only assigned Employees publish GPS.                  |
+| Admin        | Dashboard, Terminal Management, Bus Management, User Management, Schedule Monitoring, Live Map, Profile, Logout. User Management includes role editing and role-change history. Schedules are read only. |
 
 Registration has First Name, Last Name, Email, Password and Confirm Password, and always creates a User. Promotion changes the existing profile role; it never creates a replacement Auth account or changes its email/password. Every person retains their own credentials. Permissions refresh from the database and the last active Admin is protected.
 

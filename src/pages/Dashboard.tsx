@@ -33,7 +33,6 @@ const adminTabs = [
   { key: 'terminals', label: 'Terminal Management', icon: MapPin },
   { key: 'buses', label: 'Bus Management', icon: BusFront },
   { key: 'profiles', label: 'User Management', icon: Users },
-  { key: 'roles', label: 'Role Management', icon: Users },
   { key: 'trips', label: 'Schedule Monitoring', icon: CalendarDays },
   { key: 'map', label: 'Live Map', icon: Navigation },
 ]
@@ -51,7 +50,12 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
     { feed, refresh: refreshFeed } = useData()
   const [params, setParams] = useSearchParams(),
     tabs = admin ? adminTabs : employeeTabs,
-    tab = tabs.some((t) => t.key === params.get('tab')) ? params.get('tab')! : 'overview'
+    tab =
+      admin && params.get('tab') === 'roles'
+        ? 'profiles'
+        : tabs.some((t) => t.key === params.get('tab'))
+          ? params.get('tab')!
+          : 'overview'
   const [mobile, setMobile] = useState(false),
     [query, setQuery] = useState(''),
     [filter, setFilter] = useState(''),
@@ -81,7 +85,9 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
     setFilter('')
   }, [kind, user?.id])
   useEffect(() => {
-    if (!admin && params.get('tab') === 'create') {
+    if (admin && params.get('tab') === 'roles') {
+      setParams({ tab: 'profiles' }, { replace: true })
+    } else if (!admin && params.get('tab') === 'create') {
       setEditor({ entity: 'trips' })
       setParams({ tab: 'trips' }, { replace: true })
     }
@@ -114,7 +120,7 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
     setMobile(false)
   }
   const entities = ['terminals', 'buses', 'profiles', 'routes', 'trips']
-  const entity = tab === 'roles' ? 'profiles' : entities.includes(tab) ? (tab as Entity) : null
+  const entity = entities.includes(tab) ? (tab as Entity) : null
   const rows = entity
     ? (data[entity] as unknown as RecordData[]).filter(
         (r) =>
@@ -721,7 +727,7 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
               <RouteDiagnostics data={data} />
             </details>
           )}
-          {tab === 'roles' && admin && <RoleAudit profiles={data.profiles} />}
+          {tab === 'profiles' && admin && <RoleAudit profiles={data.profiles} />}
         </main>
         <footer className="dashboard-footer">
           BUSTRA · Terminal scheduling and arrival monitoring
@@ -732,7 +738,6 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
           entity={editor.entity}
           record={editor.record}
           data={data}
-          roleOnly={tab === 'roles'}
           onClose={() => setEditor(undefined)}
           onSaved={reload}
         />

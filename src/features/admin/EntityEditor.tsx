@@ -23,18 +23,12 @@ interface Props {
   data: Operations
   onClose: () => void
   onSaved: () => Promise<void>
-  roleOnly?: boolean
 }
 export function EntityEditor(props: Props) {
   if (props.entity === 'profiles') {
     const profile = props.data.profiles.find((p) => p.id === props.record?.id)
     return profile ? (
-      <UserEditor
-        profile={profile}
-        roleOnly={props.roleOnly}
-        onClose={props.onClose}
-        onSaved={props.onSaved}
-      />
+      <UserEditor profile={profile} onClose={props.onClose} onSaved={props.onSaved} />
     ) : null
   }
   if (props.entity === 'terminals')

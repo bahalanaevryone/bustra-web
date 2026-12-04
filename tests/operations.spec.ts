@@ -268,20 +268,24 @@ for (const role of ['user', 'employee'] as const) {
     }
   })
 }
-test('Admin has separate management pages and role changes preserve personal details', async ({
+test('Admin has one User Management page with role editing and history; legacy link redirects', async ({
   page,
 }) => {
   const { calls } = await mockSystem(page, 'admin')
   await page.goto('/admin?tab=roles')
+  await expect(page).toHaveURL(/\/admin\?tab=profiles$/)
+  await expect(page.getByRole('heading', { name: 'User Management', exact: true })).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'User Management', exact: true, includeHidden: true }),
   ).toHaveCount(1)
   await expect(
     page.getByRole('button', { name: 'Role Management', exact: true, includeHidden: true }),
-  ).toHaveCount(1)
+  ).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Role change history' })).toBeVisible()
   await page.getByRole('row').filter({ hasText: 'Fixture Visitor' }).getByRole('button').click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('textbox')).toHaveCount(0)
+  await expect(dialog.getByLabel('First name')).toHaveValue('Fixture')
+  await expect(dialog.getByLabel('Last name')).toHaveValue('Visitor')
   await dialog.getByLabel('Account access').selectOption('employee')
   await dialog.getByRole('button', { name: 'Save changes', exact: true }).click()
   await expect(dialog).not.toBeVisible()

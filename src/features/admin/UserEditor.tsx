@@ -9,12 +9,10 @@ export function UserEditor({
   profile,
   onClose,
   onSaved,
-  roleOnly = false,
 }: {
   profile: Profile
   onClose: () => void
   onSaved: () => Promise<void>
-  roleOnly?: boolean
 }) {
   const { user, refresh } = useAuth()
   const [firstName, setFirstName] = useState(profile.first_name)
@@ -100,7 +98,7 @@ export function UserEditor({
     )
   return (
     <Modal
-      title={roleOnly ? 'Change account role' : 'Edit user'}
+      title="Edit user"
       onClose={() => {
         if (!busy) onClose()
       }}
@@ -111,30 +109,26 @@ export function UserEditor({
           void save()
         }}
       >
-        {!roleOnly && (
-          <>
-            <label className="field">
-              <span>First name</span>
-              <input
-                required
-                maxLength={80}
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                disabled={busy}
-              />
-            </label>
-            <label className="field">
-              <span>Last name</span>
-              <input
-                required
-                maxLength={80}
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-                disabled={busy}
-              />
-            </label>
-          </>
-        )}
+        <label className="field">
+          <span>First name</span>
+          <input
+            required
+            maxLength={80}
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+            disabled={busy}
+          />
+        </label>
+        <label className="field">
+          <span>Last name</span>
+          <input
+            required
+            maxLength={80}
+            value={lastName}
+            onChange={(e) => setLastName(e.target.value)}
+            disabled={busy}
+          />
+        </label>
         <label className="field">
           <span>Account access</span>
           <select
