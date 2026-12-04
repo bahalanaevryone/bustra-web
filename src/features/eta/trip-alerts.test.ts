@@ -1,10 +1,28 @@
 import { describe, expect, it } from 'vitest'
+import { createHmac } from 'node:crypto'
+import { verifyTripAlertSignature } from '../../../supabase/functions/_shared/trip-alert-auth'
 import {
   qualifiesForEstimateAlert,
   tripAlertMessage,
 } from '../../../supabase/functions/_shared/trip-alerts'
 import type { TripAlertMail } from '../../../supabase/functions/_shared/trip-alerts'
 describe('Trip email alerts', () => {
+  it('authenticates the exact scheduled body and rejects forged, expired or future requests', () => {
+    const secret = 'ISOLATED-SOFTWARE-FIXTURE-SECRET-ONLY'
+    const now = 1800000000000
+    const body = JSON.stringify({
+      nonce: '00000000-0000-4000-8000-000000000099',
+      timestamp: now / 1000,
+    })
+    const sign = (text: string) => createHmac('sha256', secret).update(text).digest('hex')
+    expect(verifyTripAlertSignature(secret, sign(body), body, now)?.nonce).toContain('0099')
+    expect(verifyTripAlertSignature(secret, sign(body), body + ' ', now)).toBeNull()
+    expect(verifyTripAlertSignature(secret, sign(body), body, now + 91000)).toBeNull()
+    expect(verifyTripAlertSignature(secret, sign(body), body, now - 6000)).toBeNull()
+    const extra = body.replace('"timestamp"', '"recipient":"forged@example.invalid","timestamp"')
+    expect(verifyTripAlertSignature(secret, sign(extra), extra, now)).toBeNull()
+    expect(verifyTripAlertSignature('short', sign(body), body, now)).toBeNull()
+  })
   const now = Date.now()
   const valid = {
     status: 'ok',

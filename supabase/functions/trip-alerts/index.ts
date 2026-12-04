@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.99.0'
 import nodemailer from 'npm:nodemailer@10.6.3'
 import { timingSafeEqual } from 'node:crypto'
+import { verifyTripAlertSignature } from '../_shared/trip-alert-auth.ts'
 import { qualifiesForEstimateAlert, tripAlertMessage } from '../_shared/trip-alerts.ts'
 import type { TripAlertMail } from '../_shared/trip-alerts.ts'
 
@@ -13,25 +14,48 @@ async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise
   if (error) throw new Error('Database operation failed')
   return data as T
 }
-function authorized(req: Request) {
+async function authorized(req: Request) {
   const expected = Deno.env.get('TRIP_ALERT_WORKER_TOKEN') ?? ''
   const actual = req.headers.get('x-bustra-worker-key') ?? ''
   const a = new TextEncoder().encode(actual), b = new TextEncoder().encode(expected)
-  return b.length >= 32 && a.length === b.length && timingSafeEqual(a, b)
+  if (b.length < 32) return false
+  if (a.length === b.length && timingSafeEqual(a, b)) return true
+  // Admin actions require the full header token; signatures bind normal cron calls only.
+  if (new URL(req.url).search) return false
+  const signature = req.headers.get('x-bustra-signature') ?? ''
+  if (!/^[0-9a-f]{64}$/.test(signature) || Number(req.headers.get('content-length') ?? 0) > 1024) return false
+  try {
+    const text = await req.text()
+    const valid = verifyTripAlertSignature(expected, signature, text)
+    if (!valid) return false
+    return await rpc<boolean>('claim_trip_alert_invocation', { p_nonce: valid.nonce, p_at: valid.at })
+  } catch { return false }
 }
-const page = (text: string, form = '') => new Response(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><title>BUSTRA email updates</title><body style="font:16px system-ui;max-width:520px;margin:60px auto;padding:24px"><h1>BUSTRA email updates</h1><p>${text}</p>${form}<p><a href="https://bahalanaevryone.github.io/bustra-web/">Open BUSTRA</a></p></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" } })
+const unsubscribeHeaders = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST,OPTIONS', 'Access-Control-Allow-Headers': 'content-type', 'Cache-Control': 'no-store' }
+const unsubscribeResponse = (body: unknown, status = 200) => Response.json(body, { status, headers: unsubscribeHeaders })
 Deno.serve(async (req) => {
   const requestUrl = new URL(req.url)
+  if (req.method === 'OPTIONS') return new Response(null, { headers: unsubscribeHeaders })
   // GET does not unsubscribe: email security scanners commonly visit links.
   if (requestUrl.searchParams.get('action') === 'unsubscribe') {
-    const id = requestUrl.searchParams.get('id') ?? '', token = requestUrl.searchParams.get('token') ?? ''
-    if (!uuid.test(id) || !uuid.test(token)) return page('This unsubscribe link is invalid. You can also turn off alerts in the BUSTRA chat.')
-    if (req.method === 'GET') return page('Turn off email updates for this trip?', '<form method="post"><button type="submit" style="padding:12px">Turn off trip emails</button></form>')
-    if (req.method !== 'POST') return response({ error: 'Use GET or POST.' }, 405)
-    try { const stopped = await rpc<boolean>('unsubscribe_trip_alert', { p_id: id, p_token: token }); return page(stopped ? 'Email updates are now off for this trip.' : 'This link has expired or has already been used. Manage alerts in BUSTRA if needed.') } catch { return page('Unable to change alerts right now. Please try again.') }
+    if (req.method === 'GET') {
+      const id = requestUrl.searchParams.get('id') ?? '', token = requestUrl.searchParams.get('token') ?? ''
+      const fragment = uuid.test(id) && uuid.test(token) ? `#id=${id}&token=${token}` : ''
+      return new Response(null, { status: 303, headers: { Location: `https://bahalanaevryone.github.io/bustra-web/email-updates${fragment}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } })
+    }
+    if (req.method !== 'POST') return unsubscribeResponse({ error: 'Use GET or POST.' }, 405)
+    try {
+      if (Number(req.headers.get('content-length') ?? 0)>512) return unsubscribeResponse({ error: 'Invalid unsubscribe link.' }, 400)
+      const text = await req.text()
+      if (text.length>512) return unsubscribeResponse({ error: 'Invalid unsubscribe link.' }, 400)
+      const body = JSON.parse(text)
+      if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(k=>!['id','token'].includes(k)) || typeof body.id !== 'string' || typeof body.token !== 'string' || !uuid.test(body.id) || !uuid.test(body.token)) return unsubscribeResponse({ error: 'Invalid unsubscribe link.' }, 400)
+      const stopped = await rpc<boolean>('unsubscribe_trip_alert', { p_id: body.id, p_token: body.token })
+      return unsubscribeResponse({ stopped })
+    } catch { return unsubscribeResponse({ error: 'Unable to change updates. Please try again.' }, 503) }
   }
   if (req.method !== 'POST') return response({ error: 'Use POST.' }, 405)
-  if (!authorized(req)) return response({ error: 'Worker authorization required.' }, 401)
+  if (!await authorized(req)) return response({ error: 'Worker authorization required.' }, 401)
   try {
     const host = Deno.env.get('TRIP_SMTP_HOST'), user = Deno.env.get('TRIP_SMTP_USER'), pass = Deno.env.get('TRIP_SMTP_PASS'), from = Deno.env.get('TRIP_SMTP_FROM')
     if (!host || !user || !pass || !from) {
@@ -78,7 +102,7 @@ Deno.serve(async (req) => {
     let accepted = 0, failed = 0
     for (let i = 0; i < rows.length; i += 5) {
       await Promise.all(rows.slice(i, i + 5).map(async (mail) => {
-        const unsubscribe = `${url}/functions/v1/trip-alerts?action=unsubscribe&id=${mail.subscription_id}&token=${mail.unsubscribe_token}`
+        const unsubscribe = `https://bahalanaevryone.github.io/bustra-web/email-updates#id=${mail.subscription_id}&token=${mail.unsubscribe_token}`
         let delivered = false, code: string | null = null
         try {
           const sent = await transport.sendMail({ from: { name: 'BUSTRA Trip Updates', address: from }, to: mail.email, ...tripAlertMessage(mail, unsubscribe), messageId: `<${mail.id}@bustra.invalid>`, headers: { 'List-Unsubscribe': `<${unsubscribe}>`, 'Auto-Submitted': 'auto-generated' } })

@@ -39,6 +39,26 @@ export async function testTripAlerts({ db, test, as, value, denied, user, driver
       ready: true,
     })
   })
+  await test('scheduled worker nonces are service-only, single-use and short-lived', async () => {
+    const nonce = '00000000-0000-4000-8000-000000000099'
+    await as(user, () =>
+      denied(() => value('select public.claim_trip_alert_invocation($1,now())', [nonce])),
+    )
+    assert.equal(await value('select public.claim_trip_alert_invocation($1,now())', [nonce]), true)
+    assert.equal(await value('select public.claim_trip_alert_invocation($1,now())', [nonce]), false)
+    assert.equal(
+      await value(
+        "select public.claim_trip_alert_invocation(gen_random_uuid(),now()-interval '91 seconds')",
+      ),
+      false,
+    )
+    assert.equal(
+      await value(
+        "select public.claim_trip_alert_invocation(gen_random_uuid(),now()+interval '6 seconds')",
+      ),
+      false,
+    )
+  })
   await test('trip alerts deny guests, unverified users, private reads and browser queue/recipient control', async () => {
     await as(null, () => denied(subscribe), 'anon')
     await db.query('update auth.users set email_confirmed_at=null where id=$1', [user])
