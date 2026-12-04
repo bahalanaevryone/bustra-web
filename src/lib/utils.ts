@@ -1,10 +1,11 @@
 import { z } from 'zod'
+import { emailSchema, passwordSchema } from '../features/auth/security'
 export const registrationSchema = z
   .object({
     first_name: z.string().trim().min(1, 'Enter your first name.').max(80),
     last_name: z.string().trim().min(1, 'Enter your last name.').max(80),
-    email: z.email('Enter a valid email address.'),
-    password: z.string().min(8, 'Use at least 8 characters.').max(128),
+    email: emailSchema,
+    password: passwordSchema,
     confirm: z.string(),
   })
   .refine((v) => v.password === v.confirm, {
@@ -12,7 +13,9 @@ export const registrationSchema = z
     path: ['confirm'],
   })
 export function safeReturn(value: string | null): string | null {
-  return value && /^\/(map|schedules|terminals|account)(\?|$)/.test(value) && !value.includes('\\') ? value : null
+  return value && /^\/(map|schedules|terminals|account)(\?|$)/.test(value) && !value.includes('\\')
+    ? value
+    : null
 }
 export function isFresh(timestamp?: string, now = Date.now()) {
   if (!timestamp) return false

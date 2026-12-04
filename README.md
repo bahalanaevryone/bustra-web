@@ -18,6 +18,8 @@ Registration has First Name, Last Name, Email, Password and Confirm Password, an
 
 ## Run and verify
 
+See [floating arrival assistant, schedule cancellation/history and account security](docs/ui-schedules-security-2026-12-04.md) for the latest UI behavior, Auth configuration and verification limits.
+
 ```powershell
 npm.cmd ci
 Copy-Item .env.example .env.local

@@ -1,16 +1,18 @@
 import { useData } from '../../hooks/useData'
 import { locationAge, date, time } from '../../lib/utils'
 import { useEta } from './useEta'
-export function EtaPanel({ tripId }: { tripId: string }) {
+export function EtaPanel({ tripId, compact = false }: { tripId: string; compact?: boolean }) {
   const eta = useEta(tripId)
-  return <EtaPanelContent tripId={tripId} eta={eta} />
+  return <EtaPanelContent tripId={tripId} eta={eta} compact={compact} />
 }
 export function EtaPanelContent({
   tripId,
   eta,
+  compact = false,
 }: {
   tripId: string
   eta: ReturnType<typeof useEta>
+  compact?: boolean
 }) {
   const { feed } = useData(),
     trip = feed.trips.find((t) => t.id === tripId),
@@ -30,12 +32,14 @@ export function EtaPanelContent({
               : 'Arrival Estimate Unavailable'}
       </strong>
       <p>Destination: {destination?.name ?? 'Terminal review required'}</p>
-      <p>
-        Scheduled arrival:{' '}
-        {trip?.scheduled_arrival_at
-          ? `${date(trip.scheduled_arrival_at)}, ${time(trip.scheduled_arrival_at)} PHT`
-          : 'Not recorded'}
-      </p>
+      {!compact && (
+        <p>
+          Scheduled arrival:{' '}
+          {trip?.scheduled_arrival_at
+            ? `${date(trip.scheduled_arrival_at)}, ${time(trip.scheduled_arrival_at)} PHT`
+            : 'Not recorded'}
+        </p>
+      )}
       {result?.expected_arrival_at && (
         <p className="eta-minutes">
           Expected arrival: {date(result.expected_arrival_at)}, {time(result.expected_arrival_at)}{' '}
@@ -43,7 +47,7 @@ export function EtaPanelContent({
         </p>
       )}
       {result?.minutes != null && <p>Remaining: {Math.ceil(result.minutes)} minutes</p>}
-      {result?.road_distance_m != null && (
+      {!compact && result?.road_distance_m != null && (
         <p>Remaining road distance: {(result.road_distance_m / 1000).toFixed(2)} km</p>
       )}
       {trip?.actual_arrival_at && (
@@ -51,16 +55,18 @@ export function EtaPanelContent({
           Verified arrival: {date(trip.actual_arrival_at)}, {time(trip.actual_arrival_at)} PHT
         </p>
       )}
-      <p>
-        Prediction source:{' '}
-        {source === 'ai'
-          ? 'Trained Machine Learning Model'
-          : source === 'approximate'
-            ? 'Road routing'
-            : 'Unavailable'}
-      </p>
+      {!compact && (
+        <p>
+          Prediction source:{' '}
+          {source === 'ai'
+            ? 'Trained Machine Learning Model'
+            : source === 'approximate'
+              ? 'Road routing'
+              : 'Unavailable'}
+        </p>
+      )}
       <p>{eta.message}</p>
-      {fix && (
+      {!compact && fix && (
         <p className="form-help">
           Reported bus GPS: {Number(fix.latitude).toFixed(6)}, {Number(fix.longitude).toFixed(6)}
         </p>

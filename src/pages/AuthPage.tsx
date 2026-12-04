@@ -7,6 +7,14 @@ import { errorMessage, registrationSchema, safeReturn } from '../lib/utils'
 import { useAuth } from '../features/auth/AuthProvider'
 import { BusIllustration } from '../components/BusIllustration'
 import { appUrl } from '../lib/urls'
+import { ZodError } from 'zod'
+import {
+  confirmationMessage,
+  emailSchema,
+  passwordRules,
+  passwordSchema,
+  passwordStrength,
+} from '../features/auth/security'
 export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'update-password' }) {
   const register = mode === 'register'
   const reset = mode === 'reset'
@@ -20,6 +28,51 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [password, setPassword] = useState('')
+  const [showResend, setShowResend] = useState(
+    registrationSubmitted || params.get('confirmation') === 'required',
+  )
+  const [cooldownUntil, setCooldownUntil] = useState(() =>
+    Number(sessionStorage.getItem('bustra-confirmation-cooldown') || 0),
+  )
+  const [now, setNow] = useState(Date.now())
+  const cooldown = Math.max(0, Math.ceil((cooldownUntil - now) / 1000))
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  function startCooldown() {
+    const until = Date.now() + 60000
+    setCooldownUntil(until)
+    setNow(Date.now())
+    sessionStorage.setItem('bustra-confirmation-cooldown', String(until))
+  }
+  async function resend(form: HTMLFormElement) {
+    if (cooldown || busy) return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const email = emailSchema.parse(new FormData(form).get('email'))
+      startCooldown()
+      const { error } = await requireClient().auth.resend({
+        type: 'signup',
+        email,
+        options: { emailRedirectTo: appUrl('/auth/confirm') },
+      })
+      if (error) {
+        if (error.status === 429) throw new Error('Too many requests. Wait before trying again.')
+        throw new Error('Unable to request confirmation right now. Please try again later.')
+      }
+      setMessage(
+        'If this address has an account awaiting confirmation, a confirmation email will be sent. Check your Inbox and Spam/Junk folder.',
+      )
+    } catch (e) {
+      setError(e instanceof ZodError ? e.issues[0].message : errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   useEffect(() => {
     if (mode === 'login' && user && profile && params.get('registered') !== '1')
       navigate(
@@ -47,17 +100,23 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
           password,
           options: {
             data: { first_name, last_name },
-            emailRedirectTo: appUrl('/login'),
+            emailRedirectTo: appUrl('/auth/confirm'),
           },
         })
-        if (error) throw error
-        await client.auth.signOut()
+        if (error && !['user_already_exists', 'email_exists'].includes(error.code ?? '')) {
+          if (error.status === 429) throw new Error('Too many requests. Wait before trying again.')
+          throw new Error(
+            'Registration could not be submitted. Please try again later. If you already registered, sign in or resend confirmation.',
+          )
+        }
+        await client.auth.signOut({ scope: 'local' })
+        startCooldown()
         navigate(
           `/login?registered=1${intended ? `&returnTo=${encodeURIComponent(intended)}` : ''}`,
           { replace: true },
         )
       } else if (reset) {
-        const { error } = await client.auth.resetPasswordForEmail(values.email, {
+        const { error } = await client.auth.resetPasswordForEmail(emailSchema.parse(values.email), {
           redirectTo: appUrl('/update-password'),
         })
         if (error) throw error
@@ -65,21 +124,38 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
           'If an account exists for that email, you’ll receive a password reset link. Check your inbox and spam folder.',
         )
       } else if (update) {
-        if (values.password.length < 8) throw new Error('Use at least 8 characters.')
+        passwordSchema.parse(values.password)
         if (values.password !== values.confirm) throw new Error('Passwords do not match.')
         const { error } = await client.auth.updateUser({ password: values.password })
         if (error) throw error
         await client.auth.signOut()
         setMessage('Password updated. You can now sign in with your new password.')
       } else {
-        const { error } = await client.auth.signInWithPassword({
-          email: values.email.trim(),
+        const { data, error } = await client.auth.signInWithPassword({
+          email: emailSchema.parse(values.email),
           password: values.password,
         })
-        if (error) throw error
+        if (error) {
+          if (error.code === 'email_not_confirmed') {
+            setShowResend(true)
+            throw new Error(
+              'Confirm your email address before signing in. You can resend the confirmation email below.',
+            )
+          }
+          throw new Error(
+            error.status === 429
+              ? 'Too many sign-in attempts. Please wait and try again.'
+              : 'Unable to sign in. Check your email and password, or confirm your email if you recently registered.',
+          )
+        }
+        if (!data.user?.email_confirmed_at) {
+          await client.auth.signOut({ scope: 'local' })
+          setShowResend(true)
+          throw new Error('Confirm your email address before signing in.')
+        }
       }
     } catch (e) {
-      setError(errorMessage(e))
+      setError(e instanceof ZodError ? e.issues[0].message : errorMessage(e))
     } finally {
       setBusy(false)
     }
@@ -135,24 +211,14 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
               : reset
                 ? 'We’ll send you a link to reset it.'
                 : update
-                  ? 'Use a strong password with at least 8 characters.'
+                  ? 'Choose a strong password or passphrase.'
                   : 'Good to see you. Let’s get you on your way.'}
           </p>
           {(error || accountError) && <Notice tone="error">{error || accountError}</Notice>}
-          {registrationSubmitted && (
-            <Notice>
-              <strong>Confirm your email before signing in.</strong>
-              <p>
-                Open the BUSTRA confirmation email and click the confirmation link to activate your
-                account.
-              </p>
-              <p>
-                <strong>
-                  Important: Check your Spam or Junk folder if the email is not in your Inbox.
-                </strong>
-              </p>
-            </Notice>
+          {params.get('confirmed') === '1' && (
+            <Notice tone="success">Email confirmed. Sign in to continue.</Notice>
           )}
+          {registrationSubmitted && <Notice>{confirmationMessage}</Notice>}
           {message && <Notice tone="success">{message}</Notice>}
           <form
             onSubmit={(e) => {
@@ -197,7 +263,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
                   <Mail size={18} />
                   <input
                     name="email"
-                    type="email"
+                    type="text"
+                    inputMode="email"
                     autoComplete="email"
                     placeholder="you@example.com"
                     required
@@ -215,9 +282,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
                     type={visible ? 'text' : 'password'}
                     autoComplete={register || update ? 'new-password' : 'current-password'}
                     placeholder={
-                      register || update ? 'At least 8 characters' : 'Enter your password'
+                      register || update ? 'At least 12 characters' : 'Enter your password'
                     }
-                    minLength={register || update ? 8 : 1}
+                    minLength={register || update ? 12 : 1}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
                     maxLength={128}
                     required
                   />
@@ -246,6 +315,18 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
                 </div>
               </label>
             )}
+            {(register || update) && (
+              <div className="password-guidance">
+                <p className="form-help">{passwordRules}</p>
+                <meter
+                  min={0}
+                  max={3}
+                  value={passwordStrength(password).score}
+                  aria-label="Password strength"
+                />
+                <small>{passwordStrength(password).label}</small>
+              </div>
+            )}
             {mode === 'login' && (
               <div className="forgot-line">
                 <Link to="/reset-password">Forgot password?</Link>
@@ -272,6 +353,45 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' | 'reset' | 'upd
                       : 'Sign in'}
             </button>
           </form>
+          {mode === 'login' && (
+            <section className="confirmation-resend">
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setShowResend(!showResend)}
+              >
+                Need a confirmation email?
+              </button>
+              {showResend && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void resend(e.currentTarget)
+                  }}
+                >
+                  <label className="field">
+                    <span>Confirmation email address</span>
+                    <input
+                      type="text"
+                      inputMode="email"
+                      name="email"
+                      autoComplete="email"
+                      required
+                    />
+                  </label>
+                  <button
+                    className="button button-outline full-width"
+                    disabled={busy || cooldown > 0}
+                  >
+                    {cooldown ? `Resend available in ${cooldown}s` : 'Resend confirmation email'}
+                  </button>
+                  <p className="form-help">
+                    Use the newest email link. The server also limits repeated requests.
+                  </p>
+                </form>
+              )}
+            </section>
+          )}
           <p className="auth-switch">
             {register
               ? 'Already have an account?'

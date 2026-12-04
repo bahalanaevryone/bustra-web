@@ -7,7 +7,7 @@ export function Protected({ roles, children }: { roles?: Role[]; children: React
   const { user, profile, loading, error, refresh } = useAuth()
   const location = useLocation()
   if (loading) return <Loading />
-  if (!user)
+  if (!user?.email_confirmed_at)
     return (
       <Navigate
         to={`/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`}

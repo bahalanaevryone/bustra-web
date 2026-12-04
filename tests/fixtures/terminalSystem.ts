@@ -12,7 +12,11 @@ export const ids = {
   route: '00000000-0000-4000-8000-000000000030',
   trip: '00000000-0000-4000-8000-000000000040',
 }
-export async function mockSystem(page: Page, role: Role | null = null) {
+export async function mockSystem(
+  page: Page,
+  role: Role | null = null,
+  options: { verified?: boolean } = {},
+) {
   await page.route('https://tile.openstreetmap.org/**', (r) => r.abort())
   const stamp = new Date().toISOString(),
     calls: { name: string; body: any }[] = []
@@ -126,6 +130,7 @@ export async function mockSystem(page: Page, role: Role | null = null) {
         aud: 'authenticated',
         role: 'authenticated',
         email: 'fixture@example.invalid',
+        email_confirmed_at: options.verified === false ? undefined : stamp,
         app_metadata: { provider: 'email' },
         user_metadata: {},
         created_at: stamp,
@@ -270,6 +275,10 @@ export async function mockSystem(page: Page, role: Role | null = null) {
             terminal_review_required: false,
           })
         return r.fulfill({ json: body.p_id ?? records.trips.at(-1)!.id })
+      }
+      if (name === 'cancel_schedule') {
+        records.trips.find((t) => t.id === body.p_trip)!.status = 'cancelled'
+        return r.fulfill({ status: 204 })
       }
       if (name === 'adjust_passengers') {
         records.trips.find((t) => t.id === body.p_trip)!.onboard_count += body.p_delta

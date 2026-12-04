@@ -17,7 +17,7 @@ import { useData } from '../hooks/useData'
 import { useOperations } from '../hooks/useOperations'
 import type { Operations } from '../hooks/useOperations'
 import { useLocationSharing } from '../hooks/useLocationSharing'
-import { Brand, Notice, Status, Empty, Loading } from '../components/ui'
+import { Brand, Notice, Status, Empty, Loading, Modal } from '../components/ui'
 import { rpc } from '../lib/supabase/client'
 import { date, time, errorMessage } from '../lib/utils'
 import { EntityEditor, entityNames } from '../features/admin/EntityEditor'
@@ -66,6 +66,17 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
     [message, setMessage] = useState(''),
     [reason, setReason] = useState(''),
     [parked, setParked] = useState(false)
+  const [scheduleView, setScheduleView] = useState<'upcoming' | 'active' | 'history'>('upcoming')
+  const [scheduleDate, setScheduleDate] = useState('')
+  const [cancelTarget, setCancelTarget] = useState<Trip>()
+  const [detailTrip, setDetailTrip] = useState<Trip>()
+  const dayOf = (value: string) =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Manila',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(value))
   const trip =
     data.trips.find((t) => t.id === selected) ??
     data.trips.find((t) => t.driver_id === user?.id && t.status === 'active') ??
@@ -124,8 +135,20 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
   const rows = entity
     ? (data[entity] as unknown as RecordData[]).filter(
         (r) =>
-          JSON.stringify(r).toLowerCase().includes(query.toLowerCase()) &&
-          (!filter || (entity === 'profiles' ? r.role : r.status) === filter),
+          `${JSON.stringify(r)} ${entity === 'trips' ? `${data.buses.find((b) => b.id === r.bus_id)?.plate_number} ${data.routes.find((route) => route.id === r.route_id)?.route_name} ${data.terminals.find((t) => t.id === r.origin_terminal_id)?.name} ${data.terminals.find((t) => t.id === r.destination_terminal_id)?.name}` : ''}`
+            .toLowerCase()
+            .includes(query.toLowerCase()) &&
+          (!filter || (entity === 'profiles' ? r.role : r.status) === filter) &&
+          (entity !== 'trips' ||
+            ((!scheduleDate || dayOf(String(r.departure_at)) === scheduleDate) &&
+              (scheduleView === 'active'
+                ? r.status === 'active'
+                : scheduleView === 'history'
+                  ? ['arrived', 'completed', 'cancelled'].includes(String(r.status)) ||
+                    (['scheduled', 'delayed'].includes(String(r.status)) &&
+                      Date.parse(String(r.departure_at)) < Date.now())
+                  : ['scheduled', 'delayed'].includes(String(r.status)) &&
+                    Date.parse(String(r.departure_at)) >= Date.now()))),
       )
     : []
   const canEditTrip = (t: Trip) =>
@@ -339,15 +362,9 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
                         disabled={
                           busy ||
                           trip.driver_id !== user?.id ||
-                          !['scheduled', 'active'].includes(trip.status)
+                          !['scheduled', 'delayed'].includes(trip.status)
                         }
-                        onClick={() =>
-                          void action(
-                            'manage_trip',
-                            { p_id: trip.id, p_data: { status: 'cancelled' } },
-                            'Trip cancelled.',
-                          )
-                        }
+                        onClick={() => setCancelTarget(trip)}
                       >
                         Cancel trip
                       </button>
@@ -471,11 +488,42 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
           )}
           {entity && (
             <section className="card">
+              {entity === 'trips' && (
+                <div className="schedule-views" role="group" aria-label="Schedule views">
+                  {(['upcoming', 'active', 'history'] as const).map((view) => (
+                    <button
+                      key={view}
+                      className={scheduleView === view ? 'active' : ''}
+                      aria-pressed={scheduleView === view}
+                      onClick={() => {
+                        setScheduleView(view)
+                        setFilter('')
+                      }}
+                    >
+                      {view === 'upcoming'
+                        ? 'Upcoming Schedules'
+                        : view === 'active'
+                          ? 'Active Trips'
+                          : 'History'}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="table-toolbar">
                 <label className="field">
                   <span>Search {entity}</span>
                   <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
                 </label>
+                {entity === 'trips' && (
+                  <label className="field">
+                    <span>Departure date (PHT)</span>
+                    <input
+                      type="date"
+                      value={scheduleDate}
+                      onChange={(e) => setScheduleDate(e.target.value)}
+                    />
+                  </label>
+                )}
                 {['terminals', 'buses', 'trips', 'profiles'].includes(entity) && (
                   <label className="field">
                     <span>Filter {entity === 'profiles' ? 'role' : 'status'}</span>
@@ -540,13 +588,16 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
                         ) : (
                           <>
                             <th>Bus / route</th>
+                            <th>Origin terminal</th>
+                            <th>Destination terminal</th>
                             <th>Departure</th>
                             <th>Scheduled arrival</th>
+                            <th>Actual arrival</th>
                             <th>Predicted arrival</th>
                             <th>Status</th>
                           </>
                         )}
-                        {!(admin && entity === 'trips') && <th>Actions</th>}
+                        <th>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -613,12 +664,31 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
                                   )}
                                 </td>
                                 <td>
+                                  {data.terminals.find(
+                                    (terminal) => terminal.id === t.origin_terminal_id,
+                                  )?.name ??
+                                    data.routes.find((r) => r.id === t.route_id)?.origin ??
+                                    'Review required'}
+                                </td>
+                                <td>
+                                  {data.terminals.find(
+                                    (terminal) => terminal.id === t.destination_terminal_id,
+                                  )?.name ??
+                                    data.routes.find((r) => r.id === t.route_id)?.destination ??
+                                    'Review required'}
+                                </td>
+                                <td>
                                   {date(t.departure_at)}
                                   <small>{time(t.departure_at)} PHT</small>
                                 </td>
                                 <td>
                                   {t.scheduled_arrival_at
                                     ? `${date(t.scheduled_arrival_at)}, ${time(t.scheduled_arrival_at)} PHT`
+                                    : 'Not recorded'}
+                                </td>
+                                <td>
+                                  {t.actual_arrival_at
+                                    ? `${date(t.actual_arrival_at)}, ${time(t.actual_arrival_at)} PHT`
                                     : 'Not recorded'}
                                 </td>
                                 <td>
@@ -635,9 +705,18 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
                                 </td>
                               </>
                             ) : null}
-                            {!(admin && entity === 'trips') && (
+                            {
                               <td>
-                                {(admin || (t && canEditTrip(t))) && (
+                                {t && (
+                                  <button
+                                    className="text-button"
+                                    aria-label={`View schedule ${data.buses.find((b) => b.id === t.bus_id)?.plate_number}`}
+                                    onClick={() => setDetailTrip(t)}
+                                  >
+                                    Details
+                                  </button>
+                                )}
+                                {((admin && entity !== 'trips') || (t && canEditTrip(t))) && (
                                   <button
                                     className="text-button"
                                     aria-label={`Edit ${entityNames[entity]} ${row.name ?? row.plate_number ?? row.route_name ?? row.first_name ?? id}`}
@@ -648,6 +727,22 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
                                       : 'Edit'}
                                   </button>
                                 )}
+                                {t &&
+                                  !admin &&
+                                  ['scheduled', 'delayed'].includes(t.status) &&
+                                  (t.created_by === user?.id || t.driver_id === user?.id) && (
+                                    <button
+                                      className="text-button danger-text"
+                                      aria-label={`Cancel schedule ${data.buses.find((b) => b.id === t.bus_id)?.plate_number}`}
+                                      disabled={busy}
+                                      onClick={() => {
+                                        setError('')
+                                        setCancelTarget(t)
+                                      }}
+                                    >
+                                      Cancel schedule
+                                    </button>
+                                  )}
                                 {admin && entity === 'terminals' && !row.archived_at && (
                                   <button
                                     className="text-button"
@@ -684,7 +779,7 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
                                   </button>
                                 )}
                               </td>
-                            )}
+                            }
                           </tr>
                         )
                       })}
@@ -692,8 +787,16 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
                   </table>
                 </div>
               ) : (
-                <Empty title="No matching records">
-                  Register actual terminals and buses before creating terminal schedules.
+                <Empty
+                  title={
+                    entity === 'trips'
+                      ? `No ${scheduleView === 'history' ? 'schedule history' : scheduleView === 'active' ? 'active trips' : 'upcoming schedules'} found`
+                      : 'No matching records'
+                  }
+                >
+                  {entity === 'trips'
+                    ? 'Try another view, search or date. Cancelled and completed records stay in History.'
+                    : 'Register actual terminals and buses before creating terminal schedules.'}
                 </Empty>
               )}
             </section>
@@ -733,6 +836,104 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
           BUSTRA · Terminal scheduling and arrival monitoring
         </footer>
       </div>
+      {cancelTarget && (
+        <Modal
+          title="Cancel this schedule?"
+          onClose={() => {
+            if (!busy) setCancelTarget(undefined)
+          }}
+        >
+          <p>
+            The schedule will move to History as Cancelled. Its bus, terminals and existing records
+            will be preserved.
+          </p>
+          <p>
+            <strong>{data.buses.find((b) => b.id === cancelTarget.bus_id)?.plate_number}</strong> ·{' '}
+            {date(cancelTarget.departure_at)}, {time(cancelTarget.departure_at)} PHT
+          </p>
+          {error && <Notice tone="error">{error}</Notice>}
+          <div className="modal-actions">
+            <button
+              className="button button-outline"
+              disabled={busy}
+              onClick={() => setCancelTarget(undefined)}
+            >
+              Keep schedule
+            </button>
+            <button
+              className="button button-danger"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                setError('')
+                try {
+                  await rpc('cancel_schedule', { p_trip: cancelTarget.id })
+                  setCancelTarget(undefined)
+                  setMessage('Schedule cancelled. The record is preserved in History.')
+                  setScheduleView('history')
+                  setFilter('')
+                  setQuery('')
+                  setScheduleDate('')
+                  await reload()
+                } catch (e) {
+                  setError(errorMessage(e))
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              {busy ? 'Cancelling…' : 'Confirm cancellation'}
+            </button>
+          </div>
+        </Modal>
+      )}
+      {detailTrip && (
+        <Modal title="Schedule details" onClose={() => setDetailTrip(undefined)}>
+          <dl className="schedule-detail">
+            {[
+              ['Bus', data.buses.find((b) => b.id === detailTrip.bus_id)?.plate_number],
+              [
+                'Origin',
+                data.terminals.find((t) => t.id === detailTrip.origin_terminal_id)?.name ??
+                  data.routes.find((r) => r.id === detailTrip.route_id)?.origin,
+              ],
+              [
+                'Destination',
+                data.terminals.find((t) => t.id === detailTrip.destination_terminal_id)?.name ??
+                  data.routes.find((r) => r.id === detailTrip.route_id)?.destination,
+              ],
+              [
+                'Departure',
+                new Date(detailTrip.departure_at).toLocaleString('en-PH', {
+                  timeZone: 'Asia/Manila',
+                }) + ' PHT',
+              ],
+              [
+                'Scheduled arrival',
+                detailTrip.scheduled_arrival_at
+                  ? new Date(detailTrip.scheduled_arrival_at).toLocaleString('en-PH', {
+                      timeZone: 'Asia/Manila',
+                    }) + ' PHT'
+                  : 'Not recorded',
+              ],
+              [
+                'Actual arrival',
+                detailTrip.actual_arrival_at
+                  ? new Date(detailTrip.actual_arrival_at).toLocaleString('en-PH', {
+                      timeZone: 'Asia/Manila',
+                    }) + ' PHT'
+                  : 'Not recorded',
+              ],
+              ['Status', detailTrip.status],
+            ].map(([name, value]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{value || 'Review required'}</dd>
+              </div>
+            ))}
+          </dl>
+        </Modal>
+      )}
       {editor && (admin ? editor.entity !== 'trips' : editor.entity === 'trips') && (
         <EntityEditor
           entity={editor.entity}

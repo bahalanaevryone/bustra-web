@@ -55,6 +55,7 @@ test('Admin schedule monitoring is read only and preserves completed history', a
   const { records } = await mockSystem(page, 'admin')
   records.trips[0].status = 'completed'
   await page.goto('/admin?tab=trips')
+  await page.getByRole('button',{name:'History',exact:true}).click()
   await expect(page.getByText('Read-only schedule monitoring.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add schedule', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Edit schedule/ })).toHaveCount(0)

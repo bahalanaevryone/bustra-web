@@ -22,7 +22,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!supabase) return
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null)
+      const verified = session?.user?.email_confirmed_at
+      setUser(verified ? session.user : null)
+      if (session?.user && !verified) {
+        setProfile(null)
+        setError('Confirm your email address before signing in.')
+        setLoading(false)
+      }
       if (!session) {
         setProfile(null)
         setLoading(false)

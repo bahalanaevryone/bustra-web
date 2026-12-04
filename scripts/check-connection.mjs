@@ -15,6 +15,7 @@ const probes = [
     true,
   ],
   ['Employee scheduling', '/rest/v1/rpc/manage_trip', { p_id: null, p_data: {} }, true],
+  ['Employee schedule cancellation', '/rest/v1/rpc/cancel_schedule', { p_trip: zero }, true],
   [
     'Admin role management',
     '/rest/v1/rpc/admin_update_user',
@@ -57,6 +58,8 @@ const results = await Promise.allSettled(
     if (denied && json.code !== '42501')
       throw new Error(`${name}: protected RPC signature was not resolved`)
     if (!denied && !result.ok) throw new Error(`${name}: HTTP ${result.status}`)
+    if (name === 'Auth settings' && json.mailer_autoconfirm !== false)
+      throw new Error('Email confirmation must be enforced by Supabase Auth')
     if (name === 'Public terminal feed' && !Array.isArray(json.terminals))
       throw new Error('Terminal schema is not deployed')
     return `${name}: OK${denied ? ' (guest denied)' : ''}`

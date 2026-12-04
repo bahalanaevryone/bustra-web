@@ -467,8 +467,15 @@ table tr:last-child td {
 }
 
 /* Shared map symbols and route details. Request markers remain scoped by RLS. */
-.route-review-map { height: 240px; width: 100%; margin: 12px 0; border-radius: 8px; }
-.route-review .checkbox-field { margin-top: 14px; }
+.route-review-map {
+  height: 240px;
+  width: 100%;
+  margin: 12px 0;
+  border-radius: 8px;
+}
+.route-review .checkbox-field {
+  margin-top: 14px;
+}
 body .map-shell.map-with-details {
   height: auto;
   overflow: visible;
@@ -3358,14 +3365,283 @@ body .map-shell.map-with-details {
 }
 
 /* Terminal arrival boards and registry forms. */
-.terminal-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:20px;margin-bottom:24px;}
-.terminal-cards > .card {padding:24px;min-width:0;overflow-wrap:anywhere;}
-.terminal-board {margin-bottom:24px;min-width:0;}
-.terminal-board .table-toolbar {flex-wrap:wrap;align-items:end;}
-.terminal-board td {max-width:280px;white-space:normal;}
-.terminal-board td small {display:block;max-width:280px;}
-.terminal-json {white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;}
-.dashboard-main > .card {min-width:0;}
-.eta-admin-content .inline-actions {display:flex;flex-wrap:wrap;gap:10px;margin:16px 0;}
-.status-arrived {color:#166534;background:#dcfce7;}
-@media(max-width:600px){.terminal-board .table-toolbar>.field{width:100%;min-width:0;}.eta-admin-content{padding:16px;}.eta-admin-content .inline-actions>.button{flex:1 1 100%;}}
+.arrival-assistant {
+  position: fixed;
+  right: 24px;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  z-index: 1500;
+}
+.arrival-assistant-button {
+  width: 58px;
+  height: 58px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--navy);
+  color: white;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 5px 20px #101e3633;
+  cursor: pointer;
+}
+.arrival-assistant-button span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.arrival-assistant-panel {
+  position: absolute;
+  bottom: 74px;
+  right: 0;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 126px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: white;
+  box-shadow: 0 12px 38px #101e3626;
+  overflow: hidden;
+}
+.arrival-assistant-panel header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 16px;
+  background: var(--navy);
+  color: white;
+}
+.arrival-assistant-panel header div {
+  flex: 1;
+  min-width: 0;
+}
+.arrival-assistant-panel h2 {
+  font-size: 0.95rem;
+  margin: 0;
+}
+.arrival-assistant-panel header p {
+  font-size: 0.72rem;
+  margin: 3px 0 0;
+  color: #d5e1f2;
+}
+.arrival-assistant-panel header .icon-button {
+  color: white;
+  width: 30px;
+  min-width: 30px;
+}
+.arrival-assistant-body {
+  padding: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.arrival-assistant-body .eta-panel {
+  margin-top: 16px;
+  padding: 15px;
+}
+.arrival-assistant-body .field {
+  margin: 15px 0;
+}
+.assistant-empty {
+  font-size: 0.86rem;
+  color: var(--muted);
+  padding: 16px;
+  background: #f4f7fb;
+  border-radius: 9px;
+}
+.arrival-assistant-body p {
+  overflow-wrap: anywhere;
+}
+.schedule-views {
+  display: flex;
+  gap: 6px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.schedule-views button {
+  border: 0;
+  background: #f1f4f9;
+  color: var(--navy);
+  border-radius: 8px;
+  padding: 10px 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.schedule-views button.active {
+  background: var(--navy);
+  color: white;
+}
+.schedule-detail div {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.schedule-detail dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.schedule-detail dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.password-guidance {
+  margin: 4px 0 18px;
+}
+.password-guidance meter {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin: 8px 0;
+}
+.password-guidance small {
+  color: var(--muted);
+}
+.confirmation-resend {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin-top: 20px;
+}
+.confirmation-resend form {
+  margin-top: 14px;
+}
+.confirmation-page {
+  max-width: 620px;
+  min-height: 65vh;
+}
+.hero-copy p {
+  max-width: 560px;
+  line-height: 1.8;
+}
+.dashboard-main > .terminal-cards > .card {
+  border-top: 3px solid var(--navy);
+}
+.dashboard-sidebar nav {
+  display: grid;
+  gap: 7px;
+}
+.dashboard-sidebar nav button {
+  min-height: 46px;
+}
+.table-scroll th {
+  background: #f3f6fb;
+}
+.table-scroll tbody tr:hover {
+  background: #f9fbfe;
+}
+.modal {
+  border: 1px solid var(--line);
+}
+.modal-actions {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.empty {
+  padding: 42px 24px;
+}
+.public-nav a {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+}
+.site-footer {
+  padding-bottom: 72px;
+}
+body:has(dialog[open]) .arrival-assistant,
+body:has(.public-nav.open) .arrival-assistant {
+  visibility: hidden;
+}
+@media (max-width: 600px) {
+  .arrival-assistant {
+    right: 16px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .arrival-assistant-panel {
+    width: calc(100vw - 32px);
+    max-height: calc(100dvh - 116px);
+  }
+  .arrival-assistant-panel header {
+    padding: 12px;
+    gap: 6px;
+  }
+  .arrival-assistant-panel h2 {
+    font-size: 0.88rem;
+  }
+  .arrival-assistant-body {
+    padding: 15px;
+  }
+  .schedule-views {
+    padding: 12px;
+  }
+  .schedule-views button {
+    font-size: 0.8rem;
+    padding: 10px;
+  }
+  .modal-actions > .button {
+    flex: 1;
+  }
+  .dashboard-main .table-toolbar {
+    gap: 14px;
+  }
+  .confirmation-page {
+    padding: 30px 20px;
+  }
+}
+.terminal-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 20px;
+  margin-bottom: 24px;
+}
+.terminal-cards > .card {
+  padding: 24px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.terminal-board {
+  margin-bottom: 24px;
+  min-width: 0;
+}
+.terminal-board .table-toolbar {
+  flex-wrap: wrap;
+  align-items: end;
+}
+.terminal-board td {
+  max-width: 280px;
+  white-space: normal;
+}
+.terminal-board td small {
+  display: block;
+  max-width: 280px;
+}
+.terminal-json {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.dashboard-main > .card {
+  min-width: 0;
+}
+.eta-admin-content .inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 0;
+}
+.status-arrived {
+  color: #166534;
+  background: #dcfce7;
+}
+@media (max-width: 600px) {
+  .terminal-board .table-toolbar > .field {
+    width: 100%;
+    min-width: 0;
+  }
+  .eta-admin-content {
+    padding: 16px;
+  }
+  .eta-admin-content .inline-actions > .button {
+    flex: 1 1 100%;
+  }
+}

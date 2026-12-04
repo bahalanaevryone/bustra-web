@@ -215,7 +215,8 @@ try {
   await as(admin, () =>
     rpc('admin_update_user', [other, 'Fixture', 'Other', 'employee', false, 'employee']),
   )
-  await as(driver, () => rpc('manage_trip', [id(30), JSON.stringify({ status: 'cancelled' })]))
+  // Trusted fixture cleanup only; employees cannot cancel an already active trip.
+  await db.query("update public.trips set status='cancelled' where id=$1", [id(30)])
   const start = new Date(Date.now() - 120000).toISOString(),
     end = new Date(Date.now() + 3600000).toISOString()
   const schedule = {
@@ -483,7 +484,7 @@ try {
     assert.equal(sample.sample_state, 'rejected')
     assert.equal(sample.rejection_reason, 'gps_gap_or_jump')
     assert.equal(sample.actual_arrival_at, null)
-    await as(driver, () => rpc('manage_trip', [target, JSON.stringify({ status: 'cancelled' })]))
+    await db.query("update public.trips set status='cancelled' where id=$1", [target])
   })
   await test('insufficient GPS accuracy is rejected with a diagnostic reason and never becomes a label', async () => {
     const { target, result } = await observationFixture(30, 50)
@@ -582,6 +583,47 @@ try {
       ),
       0,
     )
+  })
+  await test('authorized upcoming cancellation preserves history and rejects other roles and active/completed trips', async () => {
+    const target = await create()
+    const before = await value('select to_jsonb(t) from public.trips t where id=$1', [target])
+    for (const actor of [user, admin, other])
+      await as(actor, () => denied(() => rpc('cancel_schedule', [target])))
+    await as(driver, () => rpc('cancel_schedule', [target]))
+    const after = await value('select to_jsonb(t) from public.trips t where id=$1', [target])
+    assert.deepEqual(after, { ...before, status: 'cancelled' })
+    await as(driver, () => denied(() => rpc('cancel_schedule', [target]), /upcoming/))
+    const active = await create()
+    await as(driver, () => rpc('manage_trip', [active, JSON.stringify({ status: 'active' })]))
+    await as(driver, () => denied(() => rpc('cancel_schedule', [active]), /upcoming/))
+    await as(driver, () =>
+      denied(
+        () => rpc('manage_trip', [active, JSON.stringify({ status: 'cancelled' })]),
+        /protected/,
+      ),
+    )
+    await db.query("update public.trips set status='completed' where id=$1", [active])
+    await as(driver, () => denied(() => rpc('cancel_schedule', [active]), /protected/))
+  })
+  await test('unconfirmed accounts cannot read profiles, edit names or operate schedules even with an old JWT', async () => {
+    await db.query('update auth.users set email_confirmed_at=null where id=$1', [driver])
+    await as(driver, async () => {
+      assert.equal((await rpc('public_feed')) instanceof Object, true)
+      assert.equal(await value('select private.current_role()'), null)
+      assert.equal((await db.query('select * from public.profiles')).rows.length, 0)
+      assert.equal(
+        (
+          await db.query(
+            "update public.profiles set first_name='Unverified' where id=$1 returning id",
+            [driver],
+          )
+        ).rows.length,
+        0,
+      )
+      await denied(() => rpc('cancel_schedule', [id(30)]), /Employee access/)
+      await denied(() => rpc('manage_trip', [null, JSON.stringify(schedule)]), /Employee access/)
+    })
+    await db.query('update auth.users set email_confirmed_at=now() where id=$1', [driver])
   })
   await testTerminalRoles({ db, test, as, value, denied, admin, user, driver })
   console.log(

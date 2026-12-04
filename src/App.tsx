@@ -11,6 +11,7 @@ import { Account } from './pages/Account'
 import { Protected } from './features/auth/Protected'
 import { Dashboard } from './pages/Dashboard'
 import { Terminals } from './pages/Terminals'
+import { EmailConfirmation } from './features/auth/EmailConfirmation'
 export function App() {
   const { profile } = useAuth(),
     navigate = useNavigate(),
@@ -59,6 +60,7 @@ export function App() {
         />
       </Route>
       <Route path="login" element={<AuthPage key="login" mode="login" />} />
+      <Route path="auth/confirm" element={<EmailConfirmation />} />
       <Route path="register" element={<AuthPage key="register" mode="register" />} />
       <Route path="reset-password" element={<AuthPage key="reset" mode="reset" />} />
       <Route path="update-password" element={<AuthPage key="update" mode="update-password" />} />

@@ -6,8 +6,8 @@ describe('public and account boundaries', () => {
       first_name: ' Ana ',
       last_name: 'Reyes',
       email: 'ana@example.com',
-      password: 'safe-password',
-      confirm: 'safe-password',
+      password: 'A secure journey 2026!',
+      confirm: 'A secure journey 2026!',
       role: 'admin',
     })
     expect(signup.first_name).toBe('Ana')

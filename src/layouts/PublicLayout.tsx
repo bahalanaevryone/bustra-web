@@ -4,6 +4,7 @@ import { Menu, X, MapPin, LogOut } from 'lucide-react'
 import { Brand, Notice } from '../components/ui'
 import { useAuth } from '../features/auth/AuthProvider'
 import { errorMessage } from '../lib/utils'
+import { FloatingArrival } from '../features/eta/FloatingArrival'
 
 export function PublicLayout() {
   const [open, setOpen] = useState(false)
@@ -83,6 +84,7 @@ export function PublicLayout() {
       <main id="main">
         <Outlet />
       </main>
+      <FloatingArrival />
       <footer className="site-footer">
         <div className="container footer-top">
           <div>
