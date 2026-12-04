@@ -20,3 +20,6 @@ content_path = "./supabase/templates/recovery.html"
 
 [functions.predict-eta]
 verify_jwt = false # Public arrival reads; handler verifies JWT and database role for every staff action.
+
+[functions.terminal-insights]
+verify_jwt = false # Handler verifies the Auth user and staff-only RPC before reading aggregate status.

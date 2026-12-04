@@ -1,4 +1,5 @@
 import { FEATURES, modelPrediction } from './eta.ts'
+import {validArrivalInterval} from './arrival-insights.ts'
 
 export const TRAINING_REQUIREMENTS = {
   minimum_observations: 60,
@@ -136,6 +137,7 @@ export function modelStatus(model: unknown) {
     status,
     trained,
     prediction_available: available,
+    range_available: available && validArrivalInterval(m.arrival_interval),
     algorithm: m.algorithm ?? 'LinearRegression',
     version: trained ? m.version : null,
     trained_at: trained ? m.trained_at : null,

@@ -162,6 +162,22 @@ export async function mockSystem(
     if (path === '/auth/v1/user')
       return r.fulfill({ status: user ? 200 : 401, json: user ?? { message: 'No session' } })
     if (path === '/auth/v1/logout') return r.fulfill({ status: 204 })
+    if (path === '/functions/v1/terminal-insights')
+      return r.fulfill({
+        json: {
+          status: 'ok',
+          at: req.postDataJSON().at,
+          recorded_hours: 0,
+          complete_days: 0,
+          requirements: { complete_days: 35, training_days: 28, holdout_days: 7 },
+          predictions: ['boardings', 'verified_bus_arrivals'].map((target) => ({
+            target,
+            status: 'untrained',
+            count: null,
+            reason: 'No evaluated real terminal-hour model is available.',
+          })),
+        },
+      })
     if (path === '/functions/v1/predict-eta') {
       const body = req.postDataJSON()
       calls.push({ name: 'predict-eta', body })
@@ -238,6 +254,8 @@ export async function mockSystem(
         })
       if (name === 'role_change_history') return r.fulfill({ json: [] })
       if (name === 'operations_report') return r.fulfill({ json: { arrivals: [], audit: [] } })
+      if (name === 'record_terminal_hour')
+        return r.fulfill({ json: { status: 'recorded', verified_bus_arrivals: 0 } })
       if (name === 'admin_update_user') {
         Object.assign(
           records.profiles.find((p) => p.id === body.p_user)!,

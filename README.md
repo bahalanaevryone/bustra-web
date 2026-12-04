@@ -66,6 +66,7 @@ Inactive buses/terminals, equal terminals, inverted timestamps and overlapping b
 - [Data Dictionary](docs/data-dictionary.md)
 - [Setup and safe migration](docs/setup.md)
 - [Destination ETA and real AI training](docs/eta-integration.md)
+- [Delay, arrival ranges, terminal forecasts and travel assistant](docs/ai-features.md)
 - [Verification and limitations](docs/verification.md)
 
 No service-role key belongs in browser environment variables or public repository files.

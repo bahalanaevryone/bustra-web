@@ -154,6 +154,28 @@ def train(csv_file, output, random_forest=False):
     reason = "Evaluated linear model improves on the routing baseline." if eligible else "Software test fixture; never activate this artifact." if data_kind == "test_fixture" else "Model did not improve on routing or lacks supported predictions across six future test trips."
     artifact = dict(schema_version=1, prediction_target="destination_terminal", eligible=eligible, status="evaluated", reason=reason, data_kind=data_kind, dataset_sha256=metadata["dataset_sha256"], trained_at=datetime.now(timezone.utc).isoformat(), algorithm="LinearRegression", version="linear-"+metadata["dataset_sha256"][:12], features=FEATURES, timezone="Asia/Manila", coefficients=regression.coef_.tolist(), intercept=float(regression.intercept_), mean=scaler.mean_.tolist(), scale=scaler.scale_.tolist(), minimum=lower.tolist(), maximum=upper.tolist(), validation_cases=[dict(features=x_test[i].tolist(), expected_minutes=float(raw_predictions[i])) for i in np.flatnonzero(supported)[:5]], metrics={k: v for k, v in metrics.items() if k not in ("per_trip", "dataset_sha256")})
     metrics["eligible"] = artifact["eligible"]
+    # Fit quantiles on training trips only. The final chronological holdout is used only to evaluate.
+    from sklearn.linear_model import QuantileRegressor
+    scaled_train, scaled_test = scaler.transform(x_train), scaler.transform(x_test)
+    bounds = [QuantileRegressor(quantile=q, alpha=0.1, solver="highs").fit(scaled_train, y_train) for q in (0.1, 0.9)]
+    low, high = (bound.predict(scaled_test) for bound in bounds)
+    crossed = low > high
+    low = np.maximum(0, np.minimum(low, raw_predictions))
+    high = np.minimum(720, np.maximum(high, raw_predictions))
+    residuals = y_train - np.array([r["baseline"] for r in train_rows])
+    baseline_low, baseline_high = (np.clip(routing + q, 0, 720) for q in np.quantile(residuals, [0.1, 0.9]))
+    def interval_score(lower_bound, upper_bound):
+        return float(np.mean(upper_bound-lower_bound + 10*np.maximum(lower_bound-actual,0) + 10*np.maximum(actual-upper_bound,0)))
+    coverage = float(np.mean((actual >= low) & (actual <= high) & ~crossed))
+    score, baseline_score = interval_score(low,high), interval_score(baseline_low,baseline_high)
+    width = float(np.mean(high-low))
+    interval = dict(algorithm="QuantileRegressor", target_coverage=0.8,
+        eligible=bool(eligible and not crossed.any() and coverage >= 0.75 and 0 <= width <= 180 and score < baseline_score),
+        lower=dict(coefficients=bounds[0].coef_.tolist(), intercept=float(bounds[0].intercept_)),
+        upper=dict(coefficients=bounds[1].coef_.tolist(), intercept=float(bounds[1].intercept_)),
+        metrics=dict(holdout_trips=counts["holdout_trips"],coverage=coverage,interval_score=score,baseline_interval_score=baseline_score,mean_width_minutes=width))
+    artifact["arrival_interval"] = interval
+    metrics["arrival_interval"] = interval["metrics"] | {"eligible": interval["eligible"]}
     metrics["limitation"] = "A starter holdout is not a guarantee of accuracy. Review route/time coverage and later independent trips before deploying."
     write_json(output / "metrics.json", metrics)
     write_json(output / "model.json", artifact)

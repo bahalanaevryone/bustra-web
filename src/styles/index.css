@@ -3940,3 +3940,8 @@ body:has(.public-nav.open) .arrival-assistant {
     flex: 1 1 100%;
   }
 }
+.insights-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 1rem; }
+.insight-collection { border-top: 1px solid var(--border, #dce4ee); padding-top: 1rem; }
+.insight-collection summary { cursor: pointer; font-weight: 700; margin-bottom: 1rem; }
+.insight-collection form { display: grid; gap: 1rem; }
+.assistant-answer { padding: .75rem; background: #eef5ff; border-radius: .75rem; margin-bottom: 1rem; }

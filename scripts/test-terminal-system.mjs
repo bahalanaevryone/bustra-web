@@ -3,6 +3,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { readFile, readdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { testTerminalRoles } from './test-terminal-roles.mjs'
+import { testTerminalInsights } from './test-terminal-insights.mjs'
 const db = new PGlite(),
   id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const [admin, user, driver, other] = [1, 2, 3, 4].map(id)
@@ -626,6 +627,7 @@ try {
     await db.query('update auth.users set email_confirmed_at=now() where id=$1', [driver])
   })
   await testTerminalRoles({ db, test, as, value, denied, admin, user, driver })
+  await testTerminalInsights({ db, test, as, value, denied, admin, user, driver })
   console.log(
     `\n${passed} terminal-system PostgreSQL checks passed. Software fixtures are not production training data.`,
   )

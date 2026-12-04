@@ -1,0 +1,19 @@
+{
+  "description": "Hand-authored language examples, not historical trips or passenger records. Test phrases are never used to fit the classifier.",
+  "train": {
+    "next_bus": ["what is the next bus to terminal", "next departure to terminal", "anong susunod na bus papuntang terminal", "kailan aalis ang susunod na bus", "show upcoming departures", "next scheduled departure", "which bus leaves next", "may biyahe pa ba sa terminal", "schedule ng susunod na alis", "show bus schedules for terminal", "upcoming bus schedule", "oras ng alis ng bus", "what time does the next bus leave", "departure schedule today"],
+    "eta": ["when will my bus arrive", "arrival time at terminal", "gaano katagal bago dumating ang bus", "kailan darating ang bus sa terminal", "show expected arrival", "estimated time of arrival", "ilang minuto bago dumating", "bus eta please", "how long until the bus arrives", "oras ng dating ng bus", "show approaching buses", "parating na ba ang bus", "where is my approaching bus", "remaining journey time"],
+    "delay": ["is my bus delayed", "mahuhuli ba ang bus", "late ba ang dating", "compare arrival against schedule", "show delay prediction", "how late is this bus", "on time ba ang bus", "will the bus arrive on time", "may delay ba sa biyahe", "delayed arrival warning", "expected lateness", "is the bus early or late", "check whether the bus is late", "departure arrival delay"],
+    "terminal": ["where is the terminal", "terminal address please", "saan ang terminal", "show terminal location", "address ng terminal", "how do i find the terminal", "registered terminal information", "tell me about the terminal", "terminal coordinates", "location ng terminal", "where can i find the station", "saan matatagpuan ang terminal", "give the terminal address", "bus terminal details"],
+    "demand": ["how many passengers tomorrow", "passenger demand forecast", "marami bang sasakay bukas", "busy passenger hours", "forecast passenger boardings", "prediction ng dami ng pasahero", "peak passenger demand", "how many people will board", "boarding count prediction", "demand ng pasahero", "expected passenger volume", "when do most passengers board", "rush hour passengers", "tantiyang bilang ng sasakay"],
+    "congestion": ["will the terminal be congested", "terminal congestion forecast", "sabay sabay ba darating ang mga bus", "how many buses will arrive", "forecast bus arrival load", "crowded terminal with buses", "maraming bus sa terminal", "bus arrivals per hour", "terminal bus congestion", "predicted terminal arrival count", "bus traffic at the terminal", "dami ng darating na bus", "terminal arrival clustering", "expected buses arriving next hour"]
+  },
+  "test": {
+    "next_bus": ["next bus departure please", "anong susunod na alis", "show me the upcoming bus", "what is the upcoming departure schedule"],
+    "eta": ["ilang minuto ang arrival", "when is the bus arriving", "expected bus arrival please", "gaano katagal bago ang dating"],
+    "delay": ["is the arrival late", "late ba itong bus", "show whether my bus is delayed", "on time arrival ba"],
+    "terminal": ["saan ang location ng terminal", "find the terminal address", "show me terminal details", "where is the station located"],
+    "demand": ["forecast how many passengers will board", "passenger boarding demand", "maraming sasakay na pasahero", "predicted passenger count"],
+    "congestion": ["how many buses arriving at terminal", "bus congestion at terminal", "sabay ba darating ang bus", "forecast next hour bus arrivals"]
+  }
+}

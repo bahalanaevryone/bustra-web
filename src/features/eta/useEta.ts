@@ -4,18 +4,28 @@ import { requireClient } from '../../lib/supabase/client'
 import { checkFix, EtaUnavailable } from '../../../supabase/functions/_shared/eta'
 import type { EtaResult } from '../../../supabase/functions/_shared/eta'
 export interface TerminalPrediction extends EtaResult {
+  delay?: { minutes: number; status: string; source: string; threshold_minutes: number } | null
+  arrival_range?: {
+    lower_minutes: number
+    upper_minutes: number
+    earliest_at: string
+    latest_at: string
+    target_coverage: number
+    evaluated_coverage: number
+  } | null
+  range_reason?: string | null
   expected_arrival_at: string | null
   scheduled_arrival_at?: string | null
   destination?: { id: string; name: string }
 }
 const cache = new Map<string, { expires: number; value: Promise<TerminalPrediction> }>()
-const pending=new Map<string,Promise<TerminalPrediction>>()
-function prediction(trip: string, stamp: string):Promise<TerminalPrediction> {
+const pending = new Map<string, Promise<TerminalPrediction>>()
+function prediction(trip: string, stamp: string): Promise<TerminalPrediction> {
   const key = `${trip}:${stamp}`,
     old = cache.get(key)
   if (old && old.expires > Date.now()) return old.value
-  const running=pending.get(trip)
-  if(running)return running.catch(()=>undefined).then(()=>prediction(trip,stamp))
+  const running = pending.get(trip)
+  if (running) return running.catch(() => undefined).then(() => prediction(trip, stamp))
   for (const [k, v] of cache) if (v.expires < Date.now()) cache.delete(k)
   if (cache.size > 200) cache.delete(cache.keys().next().value!)
   const value = (async () => {
@@ -39,12 +49,51 @@ function prediction(trip: string, stamp: string):Promise<TerminalPrediction> {
       throw new Error('Invalid arrival response. Try again shortly.')
     if (data.source === 'unavailable' && data.minutes !== null)
       throw new Error('Invalid unavailable response.')
+    const range = data.arrival_range
+    if (
+      range &&
+      (data.source !== 'ai' ||
+        ![
+          range.lower_minutes,
+          range.upper_minutes,
+          range.target_coverage,
+          range.evaluated_coverage,
+        ].every(Number.isFinite) ||
+        range.lower_minutes < 0 ||
+        range.upper_minutes > 720 ||
+        range.upper_minutes < range.lower_minutes ||
+        range.upper_minutes - range.lower_minutes > 180 ||
+        range.target_coverage !== 0.8 ||
+        range.evaluated_coverage < 0.75 ||
+        range.evaluated_coverage > 1 ||
+        !Number.isFinite(Date.parse(range.earliest_at)) ||
+        !Number.isFinite(Date.parse(range.latest_at)) ||
+        Date.parse(range.earliest_at) > Date.parse(range.latest_at))
+    )
+      throw new Error('Invalid arrival range. Try again shortly.')
+    if (
+      data.delay &&
+      (!Number.isFinite(data.delay.minutes) ||
+        data.delay.threshold_minutes !== 5 ||
+        !['likely_late', 'expected_early', 'near_schedule'].includes(data.delay.status) ||
+        data.delay.source !== (data.source === 'ai' ? 'trained_eta_model' : 'routing_comparison'))
+    )
+      throw new Error('Invalid schedule comparison. Try again shortly.')
     return data
   })()
   cache.set(key, { expires: Infinity, value })
-  pending.set(trip,value)
-  void value.then(()=>{const entry=cache.get(key);if(entry?.value===value)entry.expires=Date.now()+15000}).catch(()=>undefined)
-  void value.finally(()=>{if(pending.get(trip)===value)pending.delete(trip)}).catch(()=>undefined)
+  pending.set(trip, value)
+  void value
+    .then(() => {
+      const entry = cache.get(key)
+      if (entry?.value === value) entry.expires = Date.now() + 15000
+    })
+    .catch(() => undefined)
+  void value
+    .finally(() => {
+      if (pending.get(trip) === value) pending.delete(trip)
+    })
+    .catch(() => undefined)
   void value.catch(() => cache.delete(key))
   return value
 }

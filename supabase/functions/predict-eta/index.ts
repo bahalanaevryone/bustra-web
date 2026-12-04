@@ -3,6 +3,7 @@ import {assignedRoadPath,checkFix,estimate,EtaUnavailable,roadRoute,routeDiagnos
 import type {EtaResult,Fix,Point} from '../_shared/eta.ts'
 import {approvedModel,modelStatus,TRAINING_REQUIREMENTS} from '../_shared/model-status.ts'
 import model from './model.json' with {type:'json'}
+import {arrivalInsights} from '../_shared/arrival-insights.ts'
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,x-client-info,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'}
 const activeModel=approvedModel(model),status=modelStatus(model),routerUrl=Deno.env.get('ETA_ROUTING_URL')?.trim()??''
 const paths=new Map<string,{expires:number,value:Promise<Awaited<ReturnType<typeof assignedRoadPath>>>}>()
@@ -73,6 +74,6 @@ Deno.serve(async req=>{
    if(error)throw new Error('Observation write failed')
    return reply({status:'ok',processed:data?.status==='recorded'?1:0,reason:data?.reason,collection_status:data?.status})
   }
-  return reply({...result,expected_arrival_at:result.minutes!=null&&fix?new Date(Date.parse(fix.updated_at)+result.minutes*60000).toISOString():null,destination:context.destination,scheduled_arrival_at:context.scheduled_arrival_at,...(action==='diagnose'?{route_path:routePath,route_source:routeSource,location:fix}:{} )})
+  return reply({...result,...arrivalInsights(result,activeModel,fix,context.scheduled_arrival_at),expected_arrival_at:result.minutes!=null&&fix?new Date(Date.parse(fix.updated_at)+result.minutes*60000).toISOString():null,destination:context.destination,scheduled_arrival_at:context.scheduled_arrival_at,...(action==='diagnose'?{route_path:routePath,route_source:routeSource,location:fix}:{} )})
  }catch{return unavailable('Arrival prediction is temporarily unavailable. Check the connection and terminal route configuration.',503)}
 })

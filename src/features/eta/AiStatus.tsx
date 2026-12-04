@@ -15,6 +15,7 @@ interface Health {
     status: string
     trained: boolean
     prediction_available: boolean
+    range_available?: boolean
     version: string | null
     trained_at: string | null
     reason: string
@@ -115,6 +116,12 @@ export function AiStatus() {
                 'AI prediction availability': health.model.prediction_available
                   ? 'Available for supported terminal trips'
                   : 'Unavailable; routing fallback when GPS and roads are valid',
+                'AI delay forecast': health.model.prediction_available
+                  ? 'Derived from evaluated ETA; routing comparison is labelled separately'
+                  : 'Not trained; routing schedule comparison remains available',
+                'AI arrival range': health.model.range_available
+                  ? 'Evaluated quantile range available for supported AI predictions'
+                  : 'Not available; requires passing independent range evaluation',
               }).map(([label, value]) => (
                 <div key={label}>
                   <dt>{label}</dt>

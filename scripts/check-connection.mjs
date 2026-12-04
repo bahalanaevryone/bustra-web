@@ -31,6 +31,8 @@ const probes = [
   ],
   ['Admin role history', '/rest/v1/rpc/role_change_history', { p_limit: 1 }, true],
   ['Admin AI status', '/rest/v1/rpc/eta_ai_status', {}, true],
+  ['Staff terminal insights', '/rest/v1/rpc/terminal_insight_status', {}, true],
+  ['Protected terminal counts', '/rest/v1/rpc/record_terminal_hour', {p_terminal:zero,p_hour:null,p_boardings:0,p_confirm_real:false}, true],
   [
     'Assigned terminal collection',
     '/rest/v1/rpc/terminal_collection_authorized',
@@ -73,6 +75,11 @@ for (const result of results) {
   }
 }
 const edge = url + '/functions/v1/predict-eta'
+for (const authorization of [undefined,'Bearer invalid-software-probe']) {
+  const result=await fetch(url+'/functions/v1/terminal-insights',{method:'POST',headers:{apikey:key,'Content-Type':'application/json',...(authorization?{Authorization:authorization}:{})},body:JSON.stringify({terminal_id:zero}),signal:AbortSignal.timeout(20000)})
+  if(result.status!==401)throw new Error(`Terminal insights must reject missing/invalid sessions; received ${result.status}`)
+}
+console.log('Terminal insight Edge authentication: OK (missing/invalid sessions denied)')
 for (const [name, body, expected] of [
   ['Public prediction', { trip_id: zero }, 404],
   ['Private AI status', { action: 'status' }, 401],

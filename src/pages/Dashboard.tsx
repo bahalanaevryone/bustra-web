@@ -27,10 +27,12 @@ import { RoleAudit } from '../features/admin/RoleAudit'
 import { BusMap } from '../features/map/BusMap'
 import { EtaPanel } from '../features/eta/EtaPanel'
 import { AiStatus } from '../features/eta/AiStatus'
+import { TerminalInsights } from '../features/eta/TerminalInsights'
 import { RouteDiagnostics } from '../features/eta/RouteDiagnostics'
 import { ExpectedArrival } from '../features/terminals/TerminalBoard'
 const adminTabs = [
   { key: 'overview', label: 'Dashboard', icon: LayoutDashboard },
+  { key: 'insights', label: 'Terminal insights', icon: LayoutDashboard },
   { key: 'terminals', label: 'Terminal Management', icon: MapPin },
   { key: 'buses', label: 'Bus Management', icon: BusFront },
   { key: 'profiles', label: 'User Management', icon: Users },
@@ -39,6 +41,7 @@ const adminTabs = [
 ]
 const employeeTabs = [
   { key: 'overview', label: 'Dashboard', icon: LayoutDashboard },
+  { key: 'insights', label: 'Terminal insights', icon: LayoutDashboard },
   { key: 'trips', label: 'Bus Schedules', icon: CalendarDays },
   { key: 'create', label: 'Create Schedule', icon: CalendarDays },
   { key: 'operations', label: 'Active Trips', icon: BusFront },
@@ -283,6 +286,7 @@ export function Dashboard({ kind }: { kind: 'admin' | 'employee' }) {
             </>
           )}
           {tab === 'map' && <BusMap feed={feed} large />}
+          {tab === 'insights' && <TerminalInsights />}
           {tab === 'overview' && admin && (
             <details className="card">
               <summary>AI prediction status</summary>

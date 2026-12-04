@@ -47,6 +47,31 @@ export function EtaPanelContent({
         </p>
       )}
       {result?.minutes != null && <p>Remaining: {Math.ceil(result.minutes)} minutes</p>}
+      {result?.delay && (
+        <p className="eta-delay">
+          {result.delay.source === 'trained_eta_model'
+            ? 'AI delay forecast'
+            : 'Routing schedule comparison'}
+          :{' '}
+          {result.delay.status === 'likely_late'
+            ? `About ${Math.max(0, result.delay.minutes)} minutes late`
+            : result.delay.status === 'expected_early'
+              ? `About ${Math.abs(result.delay.minutes)} minutes early`
+              : 'Within 5 minutes of schedule'}
+          .
+        </p>
+      )}
+      {result?.source === 'ai' && result.arrival_range ? (
+        <p>
+          AI arrival range: {time(result.arrival_range.earliest_at)}–
+          {time(result.arrival_range.latest_at)} PHT. 80% target range; measured test coverage{' '}
+          {Math.round(result.arrival_range.evaluated_coverage * 100)}%.
+        </p>
+      ) : (
+        result?.minutes != null && (
+          <p className="form-help">AI arrival range is not available yet.</p>
+        )
+      )}
       {!compact && result?.road_distance_m != null && (
         <p>Remaining road distance: {(result.road_distance_m / 1000).toFixed(2)} km</p>
       )}

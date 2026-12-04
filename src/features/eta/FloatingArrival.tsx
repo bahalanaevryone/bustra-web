@@ -4,6 +4,7 @@ import { Bot, Minus, X } from 'lucide-react'
 import { useData } from '../../hooks/useData'
 import { EtaPanel } from './EtaPanel'
 import { Loading, Notice } from '../../components/ui'
+import { answerQuestion } from './assistant'
 
 export function FloatingArrival() {
   const { pathname } = useLocation()
@@ -11,6 +12,9 @@ export function FloatingArrival() {
   const [open, setOpen] = useState(false)
   const [terminal, setTerminal] = useState('')
   const [selected, setSelected] = useState('')
+  const [question, setQuestion] = useState('')
+  const [submitted, setSubmitted] = useState('')
+  const answer = submitted ? answerQuestion(submitted, feed, terminal) : null
   const button = useRef<HTMLButtonElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const terminals = feed.terminals.filter((t) => t.status === 'active' && !t.archived_at)
@@ -76,6 +80,40 @@ export function FloatingArrival() {
               <Notice tone="error">{error}</Notice>
             ) : (
               <>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    const result = answerQuestion(question, feed, terminal)
+                    setSubmitted(question)
+                    if (result.terminalId) {
+                      setTerminal(result.terminalId)
+                      setSelected(result.tripId ?? '')
+                    }
+                  }}
+                >
+                  <label className="field">
+                    <span>Ask BUSTRA</span>
+                    <input
+                      value={question}
+                      maxLength={300}
+                      onChange={(e) => setQuestion(e.target.value)}
+                      placeholder="Next bus to Batangas? / Kailan darating?"
+                      required
+                    />
+                  </label>
+                  <button className="button button-primary" type="submit">
+                    Ask assistant
+                  </button>
+                </form>
+                <p className="form-help">
+                  Answers use published BUSTRA records. Travel questions are processed on this
+                  device.
+                </p>
+                {answer && (
+                  <div role="status" className="assistant-answer">
+                    <p>{answer.message}</p>
+                  </div>
+                )}
                 <label className="field">
                   <span>Arrival terminal</span>
                   <select
